@@ -1,5 +1,11 @@
 # Completed tasks and evidence ledger
 
+## Nestar formatting pass — 2026-12-05
+
+Matched the original Nestar backend and frontend formatting while retaining source, import, selector and declaration order. Formatted 103 existing backend files and 113 existing frontend files. Removed four redundant comments and preserved literal SCSS color spelling and rendered JSX whitespace. VS Code uses workspace Prettier settings. Dependencies, lockfiles and environment files were untouched.
+
+Baseline and formatted TypeScript checks and builds passed for the API, batch and frontend. Backend tests remained at 333 passing with four opt-in MongoDB cases skipped. All eight frontend regression scripts and 72 GraphQL documents passed. Syntax comparisons succeeded, the generated GraphQL schema and CSS were byte-identical, and all 81 prerendered page bodies matched after script tags were omitted. Backend lint retained the same 47 non-format findings. Frontend lint still requires its initial ESLint setup.
+
 ## Petora PortOne payment replacement — 2026-12-05
 
 Replaced direct KakaoPay execution with the local Petora PortOne V2 reference while preserving the Gamenix checkout design, saved orders, historical payment records, pricing, shipping and pickup. The payment confirmation gate still applies stock and points once after verified payment. Details, retained collection and validation are in [PETORA_PAYMENT_REBUILD.md](PETORA_PAYMENT_REBUILD.md). The V2 Store ID, KakaoPay TEST Channel Key and backend-only V2 API Secret must be configured before a real sandbox test. Existing environment files were preserved.

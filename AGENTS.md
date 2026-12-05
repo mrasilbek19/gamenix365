@@ -35,6 +35,16 @@ Use those files as the source of truth for AI Agent related migration history, a
 - Preserve existing community functionality including articles, comments, likes, views, and follows.
 - Use NestJS WebSockets for real-time communication.
 
+## Nestar style
+
+- Work directly on `modification`. Create another branch only with the user's permission.
+- Follow Nestar's naming and match adjacent code. Keep imports, properties, declarations and methods in their existing order.
+- Use single quotes in JavaScript and TypeScript, semicolons, trailing commas where supported and a 120-column formatting target.
+- Keep comments for domain rules, security and tooling. Avoid comments that restate code and unnecessary abstractions.
+- Keep formatting changes separate from behavior changes. Preserve rendered JSX text, literal values, GraphQL selections and stylesheet order. Format only the files relevant to a feature.
+- The formatter uses tabs displayed at two columns by default. Nestar services, resolvers and the related DTO families use four spaces. Most app and feature modules, controllers and bootstrap files use two spaces. Database modules and the Member model use four spaces. Match the repo's Prettier overrides for these file families.
+- Keep decorators above the declarations they describe. Separate methods with one blank line. Use the existing formatter for presentation and ESLint without `--fix` for diagnostics.
+
 ## Workflow
 
 1. Analyze before editing.
