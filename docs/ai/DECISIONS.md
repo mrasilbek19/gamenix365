@@ -1,5 +1,17 @@
 # Architectural decisions
 
+## Ongoing development and current checkout — 2026-12-05
+
+Use the `modification` branch in both repositories. The active payment path is Petora's PortOne V2 integration with a KakaoPay test channel. Keep the existing token-based authorization and the verified-payment requirement before positive KRW order processing. The direct KakaoPay entries below describe earlier implementations. See [PETORA_PAYMENT_REBUILD.md](PETORA_PAYMENT_REBUILD.md).
+
+## KakaoPay confirmation and authorization — 2026-12-05
+
+Require persisted, matching Direct KakaoPay capture verification before positive KRW orders can enter PROCESS. Keep existing token-based authorization and domain checks. Treat zero-total KRW and historical USD orders as outside KakaoPay charging and preserve historical order states and amounts. Apply the payment claim, order transition, stock decrement and points effect in one MongoDB transaction. Block simultaneous app-initiated cancellation via the payment record. Historical PortOne payment records require manual review.
+
+## Existing code style and Prettier — 2026-11-12
+
+The user requested that code follow their existing style and use Prettier. Read nearby code before editing, keep state updates and mutation inputs explicit, and use the repository's existing `.prettierrc` to format changed code with the installed formatter. Keep changes small and consistent with the existing architecture.
+
 ## Safe recovery for unexposed KakaoPay preparation — current
 
 Retain the direct developer API selected by the user; Petora uses PortOne and its merchant settings do not apply to this key. An application ready request cannot charge by itself. In this implementation a checkout URL is never returned before its TID is persisted, and approve rejects a missing TID. Therefore an explicit owner retry is allowed only for UNCERTAIN/REJECTED preparations in PENDING/FAILED with verifiedSuccess=false, approval WAITING and no TID, capture, approval claim, cancellation or exposed checkout URL. Keep the same immutable order/member/shop/amount/payment ID; rotate nonce/hash/expiry under a version/claim compare-and-set and fence stale responses. Never automatically repost ready or approve. Any saved-TID, approval, captured/cancelled or uncertain refund record keeps existing protections. Known documented ready rejection pairs expose only safe mapped errors/numeric status/code; raw secrets/bodies/tokens are never returned. UI configuration recognition must not be advertised as verified sandbox availability. No order/pricing/currency/stock/points/auth changes.

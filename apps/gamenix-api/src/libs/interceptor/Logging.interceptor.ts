@@ -1,47 +1,23 @@
-import {
-    Injectable,
-    NestInterceptor,
-    ExecutionContext,
-    CallHandler,
-    Logger,
-} from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { GqlContextType, GqlExecutionContext } from '@nestjs/graphql';
-import { Observable } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, tap } from 'rxjs';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
-    private readonly logger: Logger = new Logger();
+	private readonly logger = new Logger();
 
-    public intercept(
-        context: ExecutionContext,
-        next: CallHandler,
-    ): Observable<any> {
-        const recordTime = Date.now();
-        const requestType = context.getType<GqlContextType>();
+	public intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+		if (context.getType<GqlContextType>() !== 'graphql') return next.handle();
 
-        if (requestType === 'http') {
-            return next.handle();
-            // Develop if needed!
-        } else if (requestType === 'graphql') {
-            const gqlContext = GqlExecutionContext.create(context);
-            const fieldName = gqlContext.getInfo()?.fieldName;
-            const body = gqlContext.getContext().req.body;
-            const privateOperation = /\b(requestPasswordReset|verifyPasswordResetCode|resetPassword|(?:get|prepare|verify|cancel)OrderPayment)\b/;
-            const privateRequest = privateOperation.test(fieldName ?? '') ||
-                (Array.isArray(body) ? body : [body]).some((request) => privateOperation.test(request?.query ?? '') ||
-                    /"(?:checkoutToken)"\s*:/.test(JSON.stringify(request?.variables ?? {})));
-            this.logger.log(privateRequest ? fieldName : `${this.stringify(gqlContext.getContext().req.body)}`, 'REQUEST');
+		const startedAt = Date.now();
+		const fieldName = GqlExecutionContext.create(context).getInfo()?.fieldName ?? 'unknown';
+		this.logger.log(fieldName, 'REQUEST');
 
-            return next.handle().pipe(
-                tap((context) => {
-                    const responseTime = Date.now() - recordTime;
-                    this.logger.log(`${privateRequest ? fieldName : this.stringify(context)} - ${responseTime}ms\n\n`, 'RESPONSE');
-                }),
-            );
-        }
-    }
-    private stringify(context: ExecutionContext): string {
-        return JSON.stringify(context).slice(0, 75)
-    }
+		return next.handle().pipe(
+			tap({
+				next: () => this.logger.log(`${fieldName} completed in ${Date.now() - startedAt}ms`, 'RESPONSE'),
+				error: () => this.logger.log(`${fieldName} failed in ${Date.now() - startedAt}ms`, 'RESPONSE'),
+			}),
+		);
+	}
 }

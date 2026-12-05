@@ -1,5 +1,17 @@
 # Frontend migration plan
 
+## PortOne checkout and consolidated development — 2026-12-05
+
+Continue work in `modification`. The current frontend uses PortOne's SDK for the KakaoPay test channel while retaining the Gamenix checkout layout and saved-order behavior. See the [payment setup guide](../../../gamenix365-next/docs/KAKAOPAY_SETUP.md). Provider transitions described below are historical.
+
+## MyPage profile layout — 2026-11-16
+
+The pending-shop notice and profile now occupy full main-column rows instead of sharing the auto-fitting grid. Flexible main/container sizing, a wrapping photo row and bounded upload controls preserve the existing design at desktop/tablet/mobile widths. MyPage reveals its reserved content after the session, route and first responsive frame settle. Photo-related cache updates preserve an unsaved email. TypeScript, production build, profile regression and Prettier pass; isolated browser checks cover USER/active/pending SHOP at all five requested widths plus the tablet breakpoint, uploads/inputs/save, sidebar navigation, refresh and stable visible profile/image geometry. Responses were fixtures; no real accounts were changed. See the newest COMPLETED_TASKS entry.
+
+## Profile photo persistence — 2026-11-12
+
+Successful profile uploads now immediately persist only `_id` and `memberImage` through the existing updateMember operation and adopt the returned JWT, so the photo survives refresh/navigation without a separate Update Profile click. Other profile edits remain manual and are preserved during photo updates, including SHOP name drafts. Failed saves retain the previous photo and late upload/save responses are owner-checked. The user's subsequent style correction keeps explicit field assignments and a separate image effect; both changed code files use the existing Prettier configuration. TypeScript, all eight frontend regression scripts and a production build passed for the persistence fix; TypeScript, the profile regression and Prettier check also pass after the style cleanup. Live uploads were not exercised because the local servers were stopped. See the newest COMPLETED_TASKS entries. This supersedes the manual-photo-save behavior in the 2026-10-28 entry below.
+
 ## Current checkout provider: direct KakaoPay — 2026-10-29
 
 The user's latest correction selects KakaoPay's direct developer TEST API with the existing backend development key. The current checkout layout, Apollo integration, createOrder/cart flow, saved-order return and owner/unmount isolation are retained while PortOne SDK execution is replaced by backend ready URLs and owner/state-bound approval. The browser receives no development secret. Capture `pg_token`/state only ephemerally; remove callback markers from the URL/Next history before guest/loading/error states, and let backend order verification alone establish paid/refunded status. Historical PortOne payment records stay read-only. Direct-only frontend TypeScript, production build (91 pages), payment/basket regression scripts and all 75 frontend documents pass; actual API DI/schema and the 429-test backend suite also pass (four DB skips). No browser suite or real provider transaction was run for this correction; earlier PortOne browser results below remain historical. See `../gamenix365-next/docs/KAKAOPAY_SETUP.md` and [DIRECT_KAKAOPAY_MIGRATION.md](DIRECT_KAKAOPAY_MIGRATION.md).

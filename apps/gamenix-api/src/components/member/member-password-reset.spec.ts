@@ -122,6 +122,27 @@ describe('Petora password recovery adapted to Gamenix', () => {
         expect(resets.deleteMany).toHaveBeenCalledTimes(2);
         expect(resets.deleteMany).toHaveBeenCalledWith({ memberId: 'member', consumedAt: null });
     });
+    it('logs ordinary login metadata without including credentials or returned tokens', async () => {
+        const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        const context = jest.spyOn(GqlExecutionContext, 'create').mockReturnValue({
+            getInfo: () => ({ fieldName: 'login' }),
+            getContext: () => ({ req: { body: { variables: { memberPassword: 'private-login-password' } } } }),
+        } as any);
+        const result = { accessToken: 'private-login-token' };
+
+        try {
+            await expect(
+                firstValueFrom(new LoggingInterceptor().intercept({ getType: () => 'graphql' } as any, { handle: () => of(result) })),
+            ).resolves.toEqual(result);
+            expect(log).toHaveBeenCalledWith('login', 'REQUEST');
+            expect(log).toHaveBeenCalledWith(expect.stringMatching(/^login completed in \d+ms$/), 'RESPONSE');
+            expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-login-/);
+        } finally {
+            log.mockRestore();
+            context.mockRestore();
+        }
+    });
+
     it.each(['requestPasswordReset', 'verifyPasswordResetCode', 'resetPassword'])('redacts %s request and response secrets, including mixed operations', async (operation) => {
         const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
         const context = jest.spyOn(GqlExecutionContext, 'create').mockReturnValue({ getInfo: () => ({ fieldName: 'login' }),
