@@ -24,4 +24,4 @@ import { LikeModule } from '../like/like.module';
   providers: [ProductResolver, ProductService],
   exports: [ProductService],
 })
-export class ProductModule { }
+export class ProductModule {}

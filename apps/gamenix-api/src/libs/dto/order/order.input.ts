@@ -1,6 +1,19 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, Min, ValidateNested, Matches, ValidateIf } from 'class-validator';
+import {
+    ArrayMaxSize,
+    ArrayMinSize,
+    IsArray,
+    IsEnum,
+    IsInt,
+    IsOptional,
+    IsString,
+    Max,
+    Min,
+    ValidateNested,
+    Matches,
+    ValidateIf,
+} from 'class-validator';
 import { OrderDeliveryType, OrderStatus } from '../../enums/order.enum';
 import { OrderItemInput } from '../order-item/order-item.input';
 
@@ -11,8 +24,10 @@ export class OrderInput {
     @Field(() => OrderDeliveryType, { nullable: true, defaultValue: OrderDeliveryType.DELIVERY })
     orderDeliveryType?: OrderDeliveryType;
 
-    @ValidateIf((input: OrderInput) =>
-        (input.orderDeliveryType ?? OrderDeliveryType.DELIVERY) === OrderDeliveryType.DELIVERY || input.orderAddress != null
+    @ValidateIf(
+        (input: OrderInput) =>
+            (input.orderDeliveryType ?? OrderDeliveryType.DELIVERY) === OrderDeliveryType.DELIVERY ||
+            input.orderAddress != null,
     )
     @IsString()
     @Matches(/\S/, { message: 'Delivery address must not be empty' })

@@ -8,4 +8,4 @@ import { MongooseModule } from '@nestjs/mongoose';
   providers: [ViewService],
   exports: [ViewService],
 })
-export class ViewModule { }
+export class ViewModule {}

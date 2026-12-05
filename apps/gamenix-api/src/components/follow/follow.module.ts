@@ -20,4 +20,4 @@ import FollowSchema from '../../schemas/Follow.model';
   providers: [FollowResolver, FollowService],
   exports: [FollowService],
 })
-export class FollowModule { }
+export class FollowModule {}

@@ -24,4 +24,4 @@ import { NotificationModule } from '../notification/notification.module';
   providers: [EventResolver, EventService],
   exports: [EventService],
 })
-export class EventModule { }
+export class EventModule {}

@@ -7,4 +7,4 @@ import { AuthModule } from '../components/auth/auth.module';
   providers: [SocketGateway],
   exports: [SocketGateway],
 })
-export class SocketModule { }
+export class SocketModule {}

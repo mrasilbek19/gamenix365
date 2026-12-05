@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import * as bcrypt from "bcryptjs";
+import * as bcrypt from 'bcryptjs';
 import { Member } from '../../libs/dto/member/member';
 import { T } from '../../libs/types/common';
 import { JwtService } from '@nestjs/jwt';
@@ -22,11 +22,19 @@ export class AuthService {
             // Google's official verifier checks the signature, audience, issuer and token times.
             const ticket = await this.googleClient.verifyIdToken({ idToken, audience });
             const payload = ticket.getPayload();
-            if (!payload || payload.aud !== audience ||
+            if (
+                !payload ||
+                payload.aud !== audience ||
                 !['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss) ||
-                !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now() ||
-                typeof payload.sub !== 'string' || !payload.sub.trim() || payload.sub.length > 255 ||
-                payload.email_verified !== true || typeof payload.email !== 'string' || !isEmail(payload.email)) {
+                !Number.isFinite(payload.exp) ||
+                payload.exp * 1000 <= Date.now() ||
+                typeof payload.sub !== 'string' ||
+                !payload.sub.trim() ||
+                payload.sub.length > 255 ||
+                payload.email_verified !== true ||
+                typeof payload.email !== 'string' ||
+                !isEmail(payload.email)
+            ) {
                 throw new Error('Invalid Google claims');
             }
             return payload;
@@ -36,8 +44,7 @@ export class AuthService {
         }
     }
 
-
-    constructor(private jwtService: JwtService) { }
+    constructor(private jwtService: JwtService) {}
 
     public async hashPassword(memberPassword: string): Promise<string> {
         const salt = await bcrypt.genSalt();
@@ -77,5 +84,4 @@ export class AuthService {
             throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
         }
     }
-
 }

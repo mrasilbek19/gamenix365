@@ -12,23 +12,26 @@ import { AuthMember } from '../auth/decorators/authMember.decorator';
 
 @Resolver(() => Order)
 export class OrderResolver {
-    constructor(private readonly orderService: OrderService) { }
+    constructor(private readonly orderService: OrderService) {}
 
     @Query(() => ShippingPolicy)
-    public getShippingPolicy(): ShippingPolicy { return shippingPolicy; }
+    public getShippingPolicy(): ShippingPolicy {
+        return shippingPolicy;
+    }
 
     @ResolveField(() => String)
-    public currency(@Parent() order: Order): string { return order.currency ?? 'USD'; }
+    public currency(@Parent() order: Order): string {
+        return order.currency ?? 'USD';
+    }
 
     @ResolveField(() => Number)
-    public orderSubtotal(@Parent() order: Order): number { return order.orderSubtotal ?? order.orderTotal - order.orderDelivery; }
+    public orderSubtotal(@Parent() order: Order): number {
+        return order.orderSubtotal ?? order.orderTotal - order.orderDelivery;
+    }
 
     @UseGuards(AuthGuard)
     @Mutation(() => Order)
-    public async createOrder(
-        @Args('input') input: OrderInput,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Order> {
+    public async createOrder(@Args('input') input: OrderInput, @AuthMember('_id') memberId: ObjectId): Promise<Order> {
         console.log('Mutation: createOrder');
         return await this.orderService.createOrder(memberId, input);
     }
@@ -45,10 +48,7 @@ export class OrderResolver {
 
     @UseGuards(AuthGuard)
     @Mutation(() => Order)
-    public async updateOrder(
-        @Args('input') input: OrderUpdate,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Order> {
+    public async updateOrder(@Args('input') input: OrderUpdate, @AuthMember('_id') memberId: ObjectId): Promise<Order> {
         console.log('Mutation: updateOrder');
         return await this.orderService.updateOrder(memberId, input);
     }

@@ -76,4 +76,4 @@ export class Products {
 
     @Field(() => [TotalCounter], { nullable: true })
     metaCounter: TotalCounter[];
-} 
+}

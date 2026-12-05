@@ -1,11 +1,21 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, ObjectId, Types } from 'mongoose';
 import { Event, Events } from '../../libs/dto/event/event';
 import { AllEventsInquiry, EventInput, EventsInquiry, ShopEventsInquiry } from '../../libs/dto/event/event.input';
 import { EventUpdate } from '../../libs/dto/event/event.update';
 import { EventParticipant, EventParticipants } from '../../libs/dto/event-participant/event-participant';
-import { EventParticipantInput, EventParticipantsInquiry } from '../../libs/dto/event-participant/event-participant.input';
+import {
+    EventParticipantInput,
+    EventParticipantsInquiry,
+} from '../../libs/dto/event-participant/event-participant.input';
 import { EventParticipantUpdate } from '../../libs/dto/event-participant/event-participant.update';
 import { Member } from '../../libs/dto/member/member';
 import { EventStatus, EventType } from '../../libs/enums/event.enum';
@@ -26,12 +36,9 @@ export class EventService {
         @InjectModel('Member')
         private readonly memberModel: Model<Member>,
         @Optional() private readonly notificationService?: NotificationService,
-    ) { }
+    ) {}
 
-    public async createEvent(
-        memberId: ObjectId,
-        input: EventInput
-    ): Promise<Event> {
+    public async createEvent(memberId: ObjectId, input: EventInput): Promise<Event> {
         await this.getActiveMember(memberId, [MemberType.SHOP]);
 
         const eventStatus = EventStatus.PENDING;
@@ -65,10 +72,7 @@ export class EventService {
         return await this.findEvents(input, { eventStatus: EventStatus.PROCESS, deletedAt: null });
     }
 
-    public async getMyEvents(
-        memberId: ObjectId,
-        input: ShopEventsInquiry
-    ): Promise<Events> {
+    public async getMyEvents(memberId: ObjectId, input: ShopEventsInquiry): Promise<Events> {
         await this.getActiveMember(memberId, [MemberType.SHOP]);
 
         const match: FilterQuery<Event> = { eventOrganizer: shapeIntoMongoObjectId(memberId) };
@@ -77,10 +81,7 @@ export class EventService {
         return await this.findEvents(input, match);
     }
 
-    public async updateEvent(
-        memberId: ObjectId,
-        input: EventUpdate
-    ): Promise<Event> {
+    public async updateEvent(memberId: ObjectId, input: EventUpdate): Promise<Event> {
         const { _id, ...changes } = input;
 
         if (changes.eventStatus === EventStatus.FINISHED) {
@@ -90,24 +91,15 @@ export class EventService {
         return await this.updateTargetEvent(memberId, _id, changes);
     }
 
-    public async finishEvent(
-        memberId: ObjectId,
-        eventId: ObjectId
-    ): Promise<Event> {
+    public async finishEvent(memberId: ObjectId, eventId: ObjectId): Promise<Event> {
         return await this.updateTargetEvent(memberId, eventId, { eventStatus: EventStatus.FINISHED });
     }
 
-    public async removeEvent(
-        memberId: ObjectId,
-        eventId: ObjectId
-    ): Promise<Event> {
+    public async removeEvent(memberId: ObjectId, eventId: ObjectId): Promise<Event> {
         return await this.updateTargetEvent(memberId, eventId, { deletedAt: new Date() });
     }
 
-    public async registerEvent(
-        memberId: ObjectId,
-        input: EventParticipantInput
-    ): Promise<EventParticipant> {
+    public async registerEvent(memberId: ObjectId, input: EventParticipantInput): Promise<EventParticipant> {
         memberId = shapeIntoMongoObjectId(memberId);
         const eventId = shapeIntoMongoObjectId(input.eventId);
 
@@ -121,10 +113,7 @@ export class EventService {
                 this.checkApplicationsOpen(targetEvent);
 
                 const search = { eventId, memberId };
-                const targetParticipant = await this.eventParticipantModel
-                    .findOne(search)
-                    .session(session)
-                    .exec();
+                const targetParticipant = await this.eventParticipantModel.findOne(search).session(session).exec();
 
                 if (targetParticipant) {
                     if (targetParticipant.participantStatus !== ParticipantStatus.CANCELLED) {
@@ -144,11 +133,16 @@ export class EventService {
                     return result.toObject();
                 }
 
-                const [result] = await this.eventParticipantModel.create([{
-                    eventId,
-                    memberId,
-                    participantStatus: ParticipantStatus.PENDING,
-                }], { session });
+                const [result] = await this.eventParticipantModel.create(
+                    [
+                        {
+                            eventId,
+                            memberId,
+                            participantStatus: ParticipantStatus.PENDING,
+                        },
+                    ],
+                    { session },
+                );
 
                 return result.toObject();
             });
@@ -161,10 +155,7 @@ export class EventService {
         }
     }
 
-    public async cancelEventRegistration(
-        memberId: ObjectId,
-        eventId: ObjectId
-    ): Promise<EventParticipant> {
+    public async cancelEventRegistration(memberId: ObjectId, eventId: ObjectId): Promise<EventParticipant> {
         memberId = shapeIntoMongoObjectId(memberId);
         eventId = shapeIntoMongoObjectId(eventId);
 
@@ -186,8 +177,8 @@ export class EventService {
                             eventId,
                             memberId,
                             participantStatus: {
-                                $in: [ParticipantStatus.PENDING, ParticipantStatus.REGISTERED]
-                            }
+                                $in: [ParticipantStatus.PENDING, ParticipantStatus.REGISTERED],
+                            },
                         },
                         { $set: { participantStatus: ParticipantStatus.CANCELLED } },
                         { new: true, runValidators: true, session },
@@ -203,10 +194,7 @@ export class EventService {
         }
     }
 
-    public async updateEventParticipant(
-        memberId: ObjectId,
-        input: EventParticipantUpdate
-    ): Promise<EventParticipant> {
+    public async updateEventParticipant(memberId: ObjectId, input: EventParticipantUpdate): Promise<EventParticipant> {
         const { participantStatus } = input;
 
         if (![ParticipantStatus.REGISTERED, ParticipantStatus.REJECTED].includes(participantStatus)) {
@@ -219,9 +207,7 @@ export class EventService {
             return await session.withTransaction(async () => {
                 const member = await this.getActiveMember(memberId, [MemberType.SHOP, MemberType.ADMIN], session);
                 const targetParticipant = await this.eventParticipantModel
-                    .findById(
-                        shapeIntoMongoObjectId(input._id),
-                    )
+                    .findById(shapeIntoMongoObjectId(input._id))
                     .session(session)
                     .exec();
 
@@ -266,10 +252,7 @@ export class EventService {
         }
     }
 
-    public async getMyRegistrations(
-        memberId: ObjectId,
-        input: EventParticipantsInquiry
-    ): Promise<EventParticipants> {
+    public async getMyRegistrations(memberId: ObjectId, input: EventParticipantsInquiry): Promise<EventParticipants> {
         await this.getActiveMember(memberId, [MemberType.USER]);
 
         return await this.findParticipants(input, { memberId: shapeIntoMongoObjectId(memberId) });
@@ -292,36 +275,23 @@ export class EventService {
 
     /** ADMIN **/
 
-    public async getAllEventsByAdmin(
-        memberId: ObjectId,
-        input: AllEventsInquiry
-    ): Promise<Events> {
+    public async getAllEventsByAdmin(memberId: ObjectId, input: AllEventsInquiry): Promise<Events> {
         await this.getActiveMember(memberId, [MemberType.ADMIN]);
 
         return await this.findEvents(input, input.includeDeleted ? {} : { deletedAt: null });
     }
 
-    public async updateEventByAdmin(
-        memberId: ObjectId,
-        input: EventUpdate
-    ): Promise<Event> {
+    public async updateEventByAdmin(memberId: ObjectId, input: EventUpdate): Promise<Event> {
         const { _id, ...changes } = input;
 
         return await this.updateTargetEvent(memberId, _id, changes, true);
     }
 
-    public async removeEventByAdmin(
-        memberId: ObjectId,
-        eventId: ObjectId
-    ): Promise<Event> {
+    public async removeEventByAdmin(memberId: ObjectId, eventId: ObjectId): Promise<Event> {
         return await this.updateTargetEvent(memberId, eventId, { deletedAt: new Date() }, true);
     }
 
-    private async getActiveMember(
-        memberId: ObjectId,
-        roles: MemberType[],
-        session?: ClientSession
-    ): Promise<Member> {
+    private async getActiveMember(memberId: ObjectId, roles: MemberType[], session?: ClientSession): Promise<Member> {
         const result = await this.memberModel
             .findOne({
                 _id: shapeIntoMongoObjectId(memberId),
@@ -352,29 +322,32 @@ export class EventService {
         const { eventDate, eventStart, eventEnd, eventMaxParticipants } = input;
 
         for (const date of [eventDate, eventStart, eventEnd]) {
-            if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new BadRequestException('Invalid event date');
+            if (!(date instanceof Date) || Number.isNaN(date.getTime()))
+                throw new BadRequestException('Invalid event date');
         }
 
         if (eventStart >= eventEnd) throw new BadRequestException('Event start must be before event end');
-        if (requireFuture && eventStart <= new Date()) throw new BadRequestException('Event start must be in the future');
+        if (requireFuture && eventStart <= new Date())
+            throw new BadRequestException('Event start must be in the future');
 
         if (!Number.isInteger(eventMaxParticipants) || eventMaxParticipants < 1) {
             throw new BadRequestException('Participant limit must be a positive integer');
         }
 
         for (const text of [input.eventTitle, input.eventDesc, input.eventGame, input.eventImage, input.eventPrize]) {
-            if (typeof text !== 'string' || !text.trim()) throw new BadRequestException('Required event fields cannot be empty');
+            if (typeof text !== 'string' || !text.trim())
+                throw new BadRequestException('Required event fields cannot be empty');
         }
 
-        if (!Object.values(EventType).includes(input.eventType) || !Object.values(EventStatus).includes(input.eventStatus)) {
+        if (
+            !Object.values(EventType).includes(input.eventType) ||
+            !Object.values(EventStatus).includes(input.eventStatus)
+        ) {
             throw new BadRequestException('Invalid event type or status');
         }
     }
 
-    private async lockEvent(
-        eventId: ObjectId,
-        session: ClientSession
-    ) {
+    private async lockEvent(eventId: ObjectId, session: ClientSession) {
         // A write to the same event makes competing approvals retry before counting capacity.
         const result = await this.eventModel
             .findOneAndUpdate(
@@ -400,23 +373,35 @@ export class EventService {
 
         try {
             const result = await session.withTransaction(async () => {
-                const member = await this.getActiveMember(memberId, [byAdmin ? MemberType.ADMIN : MemberType.SHOP], session);
+                const member = await this.getActiveMember(
+                    memberId,
+                    [byAdmin ? MemberType.ADMIN : MemberType.SHOP],
+                    session,
+                );
                 const targetEvent = await this.lockEvent(eventId, session);
                 eventBeforeUpdate = targetEvent;
 
                 this.checkEventOwner(member, targetEvent);
 
                 if (!changes.deletedAt) {
-                    if (targetEvent.eventStatus === EventStatus.FINISHED) throw new BadRequestException('Finished events cannot be edited');
+                    if (targetEvent.eventStatus === EventStatus.FINISHED)
+                        throw new BadRequestException('Finished events cannot be edited');
 
-                    if (!byAdmin && changes.eventStatus !== undefined &&
-                        ((targetEvent.eventStatus === EventStatus.PENDING && changes.eventStatus !== EventStatus.PENDING) ||
-                            (targetEvent.eventStatus !== EventStatus.PENDING && changes.eventStatus === EventStatus.PENDING))) {
+                    if (
+                        !byAdmin &&
+                        changes.eventStatus !== undefined &&
+                        ((targetEvent.eventStatus === EventStatus.PENDING &&
+                            changes.eventStatus !== EventStatus.PENDING) ||
+                            (targetEvent.eventStatus !== EventStatus.PENDING &&
+                                changes.eventStatus === EventStatus.PENDING))
+                    ) {
                         throw new ForbiddenException('Only an admin can change event approval status');
                     }
 
-                    const requireFuture = changes.eventStart !== undefined ||
-                        (changes.eventStatus === EventStatus.PROCESS && targetEvent.eventStatus !== EventStatus.PROCESS);
+                    const requireFuture =
+                        changes.eventStart !== undefined ||
+                        (changes.eventStatus === EventStatus.PROCESS &&
+                            targetEvent.eventStatus !== EventStatus.PROCESS);
 
                     this.validateEvent({ ...targetEvent.toObject(), ...changes }, requireFuture);
 
@@ -429,7 +414,8 @@ export class EventService {
                             .session(session)
                             .exec();
 
-                        if (changes.eventMaxParticipants < total) throw new ConflictException('Limit is below approved participant count');
+                        if (changes.eventMaxParticipants < total)
+                            throw new ConflictException('Limit is below approved participant count');
                     }
                 }
 
@@ -443,13 +429,22 @@ export class EventService {
 
                 return result.toObject();
             });
-            if (byAdmin && eventBeforeUpdate.eventStatus === EventStatus.PENDING &&
-                (result.eventStatus === EventStatus.PROCESS || result.eventStatus === EventStatus.PAUSED)) {
+            if (
+                byAdmin &&
+                eventBeforeUpdate.eventStatus === EventStatus.PENDING &&
+                (result.eventStatus === EventStatus.PROCESS || result.eventStatus === EventStatus.PAUSED)
+            ) {
                 await this.notificationService?.createNotification({
-                    notificationType: result.eventStatus === EventStatus.PROCESS ? NotificationType.EVENT_APPROVED : NotificationType.EVENT_REJECTED,
+                    notificationType:
+                        result.eventStatus === EventStatus.PROCESS
+                            ? NotificationType.EVENT_APPROVED
+                            : NotificationType.EVENT_REJECTED,
                     notificationGroup: NotificationGroup.EVENT,
                     notificationTitle: result.eventStatus === EventStatus.PROCESS ? 'Event approved' : 'Event rejected',
-                    notificationDesc: result.eventStatus === EventStatus.PROCESS ? 'Your event has been approved.' : 'Your event was rejected.',
+                    notificationDesc:
+                        result.eventStatus === EventStatus.PROCESS
+                            ? 'Your event has been approved.'
+                            : 'Your event was rejected.',
                     receiverId: new Types.ObjectId(String(eventBeforeUpdate.eventOrganizer)),
                     eventId: new Types.ObjectId(String(eventBeforeUpdate._id)),
                 });
@@ -460,10 +455,7 @@ export class EventService {
         }
     }
 
-    private async findEvents(
-        input: EventsInquiry,
-        match: FilterQuery<Event>
-    ): Promise<Events> {
+    private async findEvents(input: EventsInquiry, match: FilterQuery<Event>): Promise<Events> {
         const { page, limit, search } = input;
 
         if (search?.eventType) match.eventType = search.eventType;
@@ -473,11 +465,12 @@ export class EventService {
         }
 
         // An organizer filter cannot replace getMyEvents ownership.
-        if (search?.eventOrganizer && !match.eventOrganizer) match.eventOrganizer = shapeIntoMongoObjectId(search.eventOrganizer);
+        if (search?.eventOrganizer && !match.eventOrganizer)
+            match.eventOrganizer = shapeIntoMongoObjectId(search.eventOrganizer);
 
         const sort = {
             [input.sort ?? 'createdAt']: input.direction ?? Direction.DESC,
-            _id: Direction.DESC
+            _id: Direction.DESC,
         };
 
         const result = await this.eventModel
@@ -486,12 +479,9 @@ export class EventService {
                 { $sort: sort },
                 {
                     $facet: {
-                        list: [
-                            { $skip: (page - 1) * limit },
-                            { $limit: limit }
-                        ],
-                        metaCounter: [{ $count: 'total' }]
-                    }
+                        list: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+                        metaCounter: [{ $count: 'total' }],
+                    },
                 },
             ])
             .exec();
@@ -501,7 +491,7 @@ export class EventService {
 
     private async findParticipants(
         input: EventParticipantsInquiry,
-        match: FilterQuery<EventParticipant>
+        match: FilterQuery<EventParticipant>,
     ): Promise<EventParticipants> {
         const { page, limit, search } = input;
 
@@ -510,7 +500,7 @@ export class EventService {
 
         const sort = {
             [input.sort ?? 'createdAt']: input.direction ?? Direction.DESC,
-            _id: Direction.DESC
+            _id: Direction.DESC,
         };
 
         const result = await this.eventParticipantModel
@@ -527,8 +517,8 @@ export class EventService {
                                     from: 'events',
                                     localField: 'eventId',
                                     foreignField: '_id',
-                                    as: 'eventData'
-                                }
+                                    as: 'eventData',
+                                },
                             },
                             { $unwind: { path: '$eventData', preserveNullAndEmptyArrays: true } },
                             {
@@ -536,8 +526,8 @@ export class EventService {
                                     from: 'members',
                                     localField: 'memberId',
                                     foreignField: '_id',
-                                    as: 'memberData'
-                                }
+                                    as: 'memberData',
+                                },
                             },
                             { $unwind: { path: '$memberData', preserveNullAndEmptyArrays: true } },
                         ],

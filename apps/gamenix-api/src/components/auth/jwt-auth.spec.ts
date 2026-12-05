@@ -15,8 +15,9 @@ import { MemberService } from '../member/member.service';
 import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { Message } from '../../libs/enums/common.enum';
 
-jest.mock('apps/gamenix-api/src/libs/enums/common.enum', () =>
-    jest.requireActual('../../libs/enums/common.enum'), { virtual: true });
+jest.mock('apps/gamenix-api/src/libs/enums/common.enum', () => jest.requireActual('../../libs/enums/common.enum'), {
+    virtual: true,
+});
 
 @Resolver()
 class JwtAuthTestResolver {
@@ -48,16 +49,26 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
     let previousAudience: string | undefined;
 
     const execute = async (token: string, query = '{ protectedMember }') => {
-        const response = await server.executeOperation({ query }, {
-            contextValue: { req: { headers: { authorization: `Bearer ${token}` }, body: {} } },
-        });
+        const response = await server.executeOperation(
+            { query },
+            {
+                contextValue: { req: { headers: { authorization: `Bearer ${token}` }, body: {} } },
+            },
+        );
         if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL result');
         return response.body.singleResult;
     };
-    const googleToken = () => signer.sign({
-        iss: 'https://accounts.google.com', aud: audience, sub: 'google-jwt-test-subject',
-        email: 'player@example.test', email_verified: true,
-    }, { secret: privateKey, algorithm: 'RS256', expiresIn: '1h' });
+    const googleToken = () =>
+        signer.sign(
+            {
+                iss: 'https://accounts.google.com',
+                aud: audience,
+                sub: 'google-jwt-test-subject',
+                email: 'player@example.test',
+                email_verified: true,
+            },
+            { secret: privateKey, algorithm: 'RS256', expiresIn: '1h' },
+        );
 
     beforeAll(async () => {
         previousSecret = process.env.SECRET_TOKEN;
@@ -73,7 +84,8 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
         auth = app.get(AuthService);
         server = app.get(GraphQLModule<ApolloDriver>).graphQlAdapter.instance;
         jest.spyOn((auth as any).googleClient, 'getFederatedSignonCertsAsync').mockResolvedValue({
-            certs: { 'jwt-test-key': rsa.publicKey.export({ type: 'spki', format: 'pem' }).toString() }, format: 'PEM',
+            certs: { 'jwt-test-key': rsa.publicKey.export({ type: 'spki', format: 'pem' }).toString() },
+            format: 'PEM',
         });
     });
 
@@ -85,25 +97,50 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
         else process.env.GOOGLE_CLIENT_ID = previousAudience;
     });
 
-    it.each([MemberType.USER, MemberType.SHOP, MemberType.ADMIN])('password login issues an HS256 JWT accepted by AuthGuard for %s', async (memberType) => {
-        const member = { ...payload, memberType, memberStatus: MemberStatus.ACTIVE,
-            memberPassword: await auth.hashPassword('password123') };
-        const members = { findOne: jest.fn(() => ({ select: jest.fn().mockReturnThis(), exec: async () => ({ ...member }) })) };
-        const service = new MemberService(members as any, {} as any, auth, {} as any, {} as any, {} as any, {} as any);
-        const result = await service.login({ memberNick: member.memberNick, memberPassword: 'password123' });
-        expect((signer.decode(result.accessToken, { complete: true }) as any).header.alg).toBe('HS256');
-        const verified = await auth.verifyToken(result.accessToken);
-        expect(verified.memberType).toBe(memberType);
-        expect(verified).not.toHaveProperty('memberPassword');
-        expect(await execute(result.accessToken)).toMatchObject({ data: { protectedMember: memberType } });
-    });
+    it.each([MemberType.USER, MemberType.SHOP, MemberType.ADMIN])(
+        'password login issues an HS256 JWT accepted by AuthGuard for %s',
+        async (memberType) => {
+            const member = {
+                ...payload,
+                memberType,
+                memberStatus: MemberStatus.ACTIVE,
+                memberPassword: await auth.hashPassword('password123'),
+            };
+            const members = {
+                findOne: jest.fn(() => ({ select: jest.fn().mockReturnThis(), exec: async () => ({ ...member }) })),
+            };
+            const service = new MemberService(
+                members as any,
+                {} as any,
+                auth,
+                {} as any,
+                {} as any,
+                {} as any,
+                {} as any,
+            );
+            const result = await service.login({ memberNick: member.memberNick, memberPassword: 'password123' });
+            expect((signer.decode(result.accessToken, { complete: true }) as any).header.alg).toBe('HS256');
+            const verified = await auth.verifyToken(result.accessToken);
+            expect(verified.memberType).toBe(memberType);
+            expect(verified).not.toHaveProperty('memberPassword');
+            expect(await execute(result.accessToken)).toMatchObject({ data: { protectedMember: memberType } });
+        },
+    );
 
     it('exchanges an officially verified Google RS256 credential for a backend HS256 JWT', async () => {
-        const credential = signer.sign({ iss: 'https://accounts.google.com', aud: audience,
-            sub: 'google-jwt-test-subject', email: 'player@example.test', email_verified: true },
-            { secret: privateKey, algorithm: 'RS256', keyid: 'jwt-test-key', expiresIn: '1h' });
+        const credential = signer.sign(
+            {
+                iss: 'https://accounts.google.com',
+                aud: audience,
+                sub: 'google-jwt-test-subject',
+                email: 'player@example.test',
+                email_verified: true,
+            },
+            { secret: privateKey, algorithm: 'RS256', keyid: 'jwt-test-key', expiresIn: '1h' },
+        );
         const members = {
-            findOne: jest.fn(() => ({ exec: async () => null })), exists: jest.fn(async () => null),
+            findOne: jest.fn(() => ({ exec: async () => null })),
+            exists: jest.fn(async () => null),
             create: jest.fn(async (input) => ({ ...payload, ...input })),
         };
         const service = new MemberService(members as any, {} as any, auth, {} as any, {} as any, {} as any, {} as any);
@@ -123,25 +160,39 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
         ['expired', () => signer.sign(payload, { expiresIn: -1 })],
         ['not yet valid', () => signer.sign(payload, { notBefore: '1h' })],
         ['malformed', () => 'invalid-token'],
-        ['old browser fixture with no algorithm', () => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.fixture`],
+        [
+            'old browser fixture with no algorithm',
+            () => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.fixture`,
+        ],
     ] as const;
 
-    it.each(invalidTokens)('rejects %s as an authentication error without exposing JWT details', async (_, createToken) => {
-        const token = createToken();
-        await expect(auth.verifyToken(token)).rejects.toBeInstanceOf(UnauthorizedException);
-        const result = await execute(token);
-        expect(result.errors?.[0]).toMatchObject({ message: Message.NOT_AUTHENTICATED, extensions: { code: 'UNAUTHENTICATED' } });
-        expect(result.data).toBeNull();
-    });
+    it.each(invalidTokens)(
+        'rejects %s as an authentication error without exposing JWT details',
+        async (_, createToken) => {
+            const token = createToken();
+            await expect(auth.verifyToken(token)).rejects.toBeInstanceOf(UnauthorizedException);
+            const result = await execute(token);
+            expect(result.errors?.[0]).toMatchObject({
+                message: Message.NOT_AUTHENTICATED,
+                extensions: { code: 'UNAUTHENTICATED' },
+            });
+            expect(result.data).toBeNull();
+        },
+    );
 
-    it.each([MemberType.USER, MemberType.SHOP, MemberType.ADMIN])('preserves ADMIN role restrictions for %s', async (memberType) => {
-        const token = await auth.createToken({ ...payload, memberType } as any);
-        const result = await execute(token, '{ protectedAdmin }');
-        if (memberType === MemberType.ADMIN) expect(result).toMatchObject({ data: { protectedAdmin: true } });
-        else expect(result.errors?.[0].extensions.code).toBe('FORBIDDEN');
-    });
+    it.each([MemberType.USER, MemberType.SHOP, MemberType.ADMIN])(
+        'preserves ADMIN role restrictions for %s',
+        async (memberType) => {
+            const token = await auth.createToken({ ...payload, memberType } as any);
+            const result = await execute(token, '{ protectedAdmin }');
+            if (memberType === MemberType.ADMIN) expect(result).toMatchObject({ data: { protectedAdmin: true } });
+            else expect(result.errors?.[0].extensions.code).toBe('FORBIDDEN');
+        },
+    );
 
     it('returns an authentication error for invalid tokens on role-protected operations', async () => {
-        expect((await execute('invalid-token', '{ protectedAdmin }')).errors?.[0].extensions.code).toBe('UNAUTHENTICATED');
+        expect((await execute('invalid-token', '{ protectedAdmin }')).errors?.[0].extensions.code).toBe(
+            'UNAUTHENTICATED',
+        );
     });
 });

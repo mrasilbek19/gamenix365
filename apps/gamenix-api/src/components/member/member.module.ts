@@ -13,7 +13,7 @@ import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: "Member", schema: MemberSchema }]),
+    MongooseModule.forFeature([{ name: 'Member', schema: MemberSchema }]),
     MongooseModule.forFeature([{ name: 'Follow', schema: FollowSchema }]),
     MongooseModule.forFeature([{ name: 'PasswordReset', schema: PasswordResetSchema }]),
     AuthModule,
@@ -25,4 +25,4 @@ import { MailModule } from '../mail/mail.module';
   providers: [MemberResolver, MemberService],
   exports: [MemberService],
 })
-export class MemberModule { }
+export class MemberModule {}

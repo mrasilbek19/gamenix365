@@ -22,14 +22,14 @@ export class MemberInput {
     memberPhone: string;
 
     @ValidateIf((_, value) => value !== undefined)
-    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
     @IsString()
     @Length(1, 100)
     @Field(() => String, { nullable: true })
     shopName?: string;
 
     @IsOptional()
-    @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
     @IsEmail()
     @Field(() => String, { nullable: true })
     memberEmail?: string;
@@ -75,7 +75,7 @@ export class PasswordResetRequestInput {
     @Field(() => String)
     memberNick: string;
 
-    @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
     @IsEmail()
     @Length(1, 254)
     @Field(() => String)
@@ -104,7 +104,6 @@ export class PasswordResetInput {
     @Field(() => String)
     memberPassword: string;
 }
-
 
 @InputType()
 class AISearch {
@@ -138,7 +137,6 @@ export class AgentsInquiry {
     @Field(() => AISearch)
     search: AISearch;
 }
-
 
 @InputType()
 class MISearch {

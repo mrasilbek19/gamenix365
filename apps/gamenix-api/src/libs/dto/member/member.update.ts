@@ -23,14 +23,14 @@ export class MemberUpdate {
     memberPhone?: string;
 
     @ValidateIf((_, value) => value !== undefined)
-    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
     @IsString()
     @Length(1, 100)
     @Field(() => String, { nullable: true })
     shopName?: string;
 
     @IsOptional()
-    @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
     @IsEmail()
     @Field(() => String, { nullable: true })
     memberEmail?: string;

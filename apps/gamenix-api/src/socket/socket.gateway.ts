@@ -30,7 +30,7 @@ export class SocketGateway implements OnGatewayInit {
   private clientsAuthMap = new Map<WebSocket, Member & { exp?: number }>();
   private messagesList: MessagePayload[] = [];
 
-  constructor(private authService: AuthService) { }
+  constructor(private authService: AuthService) {}
 
   @WebSocketServer()
   server: Server;
@@ -66,7 +66,7 @@ export class SocketGateway implements OnGatewayInit {
       action: 'joined',
     };
     this.emitMessage(infoMsg);
-    client.send(JSON.stringify({ event: "getMessages", list: this.messagesList }));
+    client.send(JSON.stringify({ event: 'getMessages', list: this.messagesList }));
   }
 
   public handleDisconnect(client: WebSocket) {
@@ -118,13 +118,24 @@ export class SocketGateway implements OnGatewayInit {
 
   private publicMember(member: Member): SocketMember {
     if (!member) return null;
-    return { _id: member._id, memberNick: member.memberNick, memberImage: member.memberImage, memberType: member.memberType };
+    return {
+      _id: member._id,
+      memberNick: member.memberNick,
+      memberImage: member.memberImage,
+      memberType: member.memberType,
+    };
   }
 
   public sendNotification(receiverId: Types.ObjectId, notification: Notification) {
     const payload = JSON.stringify({ event: 'notification', notification });
     this.clientsAuthMap.forEach((member, client) => {
-      if (member && Number.isFinite(member.exp) && member.exp * 1000 > Date.now() && String(member._id) === String(receiverId) && client.readyState === WebSocket.OPEN) {
+      if (
+        member &&
+        Number.isFinite(member.exp) &&
+        member.exp * 1000 > Date.now() &&
+        String(member._id) === String(receiverId) &&
+        client.readyState === WebSocket.OPEN
+      ) {
         try {
           client.send(payload, (error) => {
             if (error) this.logger.warn('Notification socket delivery failed');

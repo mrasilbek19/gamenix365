@@ -1,6 +1,19 @@
 import { Field, Int, InputType } from '@nestjs/graphql';
 import { ObjectId } from 'mongoose';
-import { IsBoolean, IsDate, IsEnum, IsIn, IsInt, IsMongoId, IsNotEmpty, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import {
+    IsBoolean,
+    IsDate,
+    IsEnum,
+    IsIn,
+    IsInt,
+    IsMongoId,
+    IsNotEmpty,
+    IsOptional,
+    IsString,
+    Max,
+    Min,
+    ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { EventType, EventStatus } from '../../enums/event.enum';
 import { Direction } from '../../enums/common.enum';
@@ -124,4 +137,4 @@ export class ShopEventsInquiry extends EventsInquiry {
 }
 
 @InputType()
-export class AllEventsInquiry extends ShopEventsInquiry { }
+export class AllEventsInquiry extends ShopEventsInquiry {}

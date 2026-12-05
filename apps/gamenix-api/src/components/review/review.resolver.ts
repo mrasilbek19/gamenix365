@@ -14,7 +14,7 @@ import { Types } from 'mongoose';
 
 @Resolver()
 export class ReviewResolver {
-    constructor(private readonly reviewService: ReviewService) { }
+    constructor(private readonly reviewService: ReviewService) {}
 
     @UseGuards(AuthGuard)
     @Mutation((returns) => Review)

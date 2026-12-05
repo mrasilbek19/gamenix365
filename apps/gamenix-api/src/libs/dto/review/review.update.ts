@@ -1,5 +1,16 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
-import { ArrayMaxSize, IsArray, IsEnum, IsInt, IsMongoId, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+	ArrayMaxSize,
+	IsArray,
+	IsEnum,
+	IsInt,
+	IsMongoId,
+	IsOptional,
+	IsString,
+	Max,
+	MaxLength,
+	Min,
+} from 'class-validator';
 import { ReviewStatus } from '../../enums/review.enum';
 
 @InputType()

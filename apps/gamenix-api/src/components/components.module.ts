@@ -30,4 +30,4 @@ import { PaymentModule } from './payment/payment.module';
     ReviewModule,
   ],
 })
-export class ComponentsModule { }
+export class ComponentsModule {}

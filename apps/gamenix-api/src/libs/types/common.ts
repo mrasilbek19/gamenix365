@@ -1,7 +1,7 @@
-import { ObjectId, Types } from "mongoose";
+import { ObjectId, Types } from 'mongoose';
 
 export interface T {
-    [key: string]: any
+    [key: string]: any;
 }
 
 export interface StatisticModifier {

@@ -1,4 +1,4 @@
-import { registerEnumType } from "@nestjs/graphql";
+import { registerEnumType } from '@nestjs/graphql';
 
 export enum Message {
     SOMETHING_WENT_WRONG = 'Something went wrong!',
@@ -24,7 +24,6 @@ export enum Message {
     PROVIDE_ALLOWED_FORMAT = 'Please provide jpg, jpeg or png images!',
     SELF_SUBSCRIPTION_DENIED = 'Self subscription is denied!',
 }
-
 
 export enum Direction {
     ASC = 1,

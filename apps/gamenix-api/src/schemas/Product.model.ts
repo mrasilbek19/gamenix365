@@ -84,5 +84,4 @@ const ProductSchema = new Schema(
 	{ timestamps: true, collection: 'products' },
 );
 
-
 export default ProductSchema;

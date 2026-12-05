@@ -15,7 +15,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 
 @Resolver()
 export class CommentResolver {
-    constructor(private readonly commentService: CommentService) { }
+    constructor(private readonly commentService: CommentService) {}
 
     @UseGuards(AuthGuard)
     @Mutation((returns) => Comment)
@@ -46,23 +46,18 @@ export class CommentResolver {
     ): Promise<Comments> {
         console.log('Query: getComments');
 
-        input.search.commentRefId = shapeIntoMongoObjectId(
-            input.search.commentRefId,
-        );
+        input.search.commentRefId = shapeIntoMongoObjectId(input.search.commentRefId);
 
         const result = await this.commentService.getComments(memberId, input);
         return result;
     }
-
 
     /** ADMIN **/
 
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Mutation((returns) => Comment)
-    public async removeCommentByAdmin(
-        @Args('commentId') input: string,
-    ): Promise<Comment> {
+    public async removeCommentByAdmin(@Args('commentId') input: string): Promise<Comment> {
         console.log('Mutation: removeCommentByAdmin');
         const commentId = shapeIntoMongoObjectId(input);
         return await this.commentService.removeCommentByAdmin(commentId);

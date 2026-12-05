@@ -7,17 +7,17 @@ import { AuthModule } from '../auth/auth.module';
 import { SocketModule } from '../../socket/socket.module';
 
 @Module({
-	imports: [
-		MongooseModule.forFeature([
-			{
-				name: 'Notification',
-				schema: NotificationSchema,
-			},
-		]),
-		AuthModule,
-		SocketModule,
-	],
-	providers: [NotificationResolver, NotificationService],
-	exports: [NotificationService],
+  imports: [
+    MongooseModule.forFeature([
+      {
+        name: 'Notification',
+        schema: NotificationSchema,
+      },
+    ]),
+    AuthModule,
+    SocketModule,
+  ],
+  providers: [NotificationResolver, NotificationService],
+  exports: [NotificationService],
 })
 export class NotificationModule {}

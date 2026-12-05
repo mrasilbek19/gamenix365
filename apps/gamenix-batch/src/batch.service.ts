@@ -10,7 +10,8 @@ import { Model } from 'mongoose';
 export class BatchService {
   constructor(
     @InjectModel('Product') private readonly productModel: Model<Product>,
-    @InjectModel('Member') private readonly memberModel: Model<Member>) { }
+    @InjectModel('Member') private readonly memberModel: Model<Member>,
+  ) {}
 
   public async batchRollback(): Promise<void> {
     await this.productModel
@@ -65,19 +66,9 @@ export class BatchService {
       .exec();
 
     const promisedList = agents.map(async (member: Member) => {
-      const {
-        _id,
-        memberProducts,
-        memberLikes,
-        memberArticles,
-        memberViews,
-      } = member;
+      const { _id, memberProducts, memberLikes, memberArticles, memberViews } = member;
 
-      const rank =
-        memberProducts * 5 +
-        memberArticles * 3 +
-        memberLikes * 2 +
-        memberViews * 1;
+      const rank = memberProducts * 5 + memberArticles * 3 + memberLikes * 2 + memberViews * 1;
 
       return await this.memberModel.findByIdAndUpdate(_id, {
         memberRank: rank,
@@ -86,7 +77,6 @@ export class BatchService {
 
     await Promise.all(promisedList);
   }
-
 
   getHello(): string {
     return 'Welcome to Gamenix BATCH Server';

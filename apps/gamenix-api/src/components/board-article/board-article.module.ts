@@ -9,12 +9,13 @@ import { ViewModule } from '../view/view.module';
 import { LikeModule } from '../like/like.module';
 
 @Module({
-  imports: [MongooseModule.forFeature([
-    {
-      name: 'BoardArticle',
-      schema: BoardArticleSchema,
-    },
-  ]),
+  imports: [
+    MongooseModule.forFeature([
+      {
+        name: 'BoardArticle',
+        schema: BoardArticleSchema,
+      },
+    ]),
     AuthModule,
     MemberModule,
     ViewModule,
@@ -23,4 +24,4 @@ import { LikeModule } from '../like/like.module';
   providers: [BoardArticleResolver, BoardArticleService],
   exports: [BoardArticleService],
 })
-export class BoardArticleModule { }
+export class BoardArticleModule {}

@@ -32,4 +32,4 @@ import { PaymentModule } from '../payment/payment.module';
   providers: [OrderResolver, OrderService],
   exports: [OrderService],
 })
-export class OrderModule { }
+export class OrderModule {}

@@ -15,39 +15,39 @@ import { NotificationUpdate } from '../../libs/dto/notification/notification.upd
  */
 @Resolver()
 export class NotificationResolver {
-	constructor(private readonly notificationService: NotificationService) {}
+    constructor(private readonly notificationService: NotificationService) {}
 
-	@UseGuards(AuthGuard)
-	@Query(() => Notifications)
-	public async getNotifications(
-		@Args('input') input: NotificationsInquiry,
-		@AuthMember('_id') memberId: Types.ObjectId,
-	): Promise<Notifications> {
-		console.log('Query: getNotifications');
-		return await this.notificationService.getNotifications(memberId, input);
-	}
+    @UseGuards(AuthGuard)
+    @Query(() => Notifications)
+    public async getNotifications(
+        @Args('input') input: NotificationsInquiry,
+        @AuthMember('_id') memberId: Types.ObjectId,
+    ): Promise<Notifications> {
+        console.log('Query: getNotifications');
+        return await this.notificationService.getNotifications(memberId, input);
+    }
 
-	@UseGuards(AuthGuard)
-	@Query(() => Int)
-	public async getUnreadNotificationsCount(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
-		console.log('Query: getUnreadNotificationsCount');
-		return await this.notificationService.getUnreadNotificationsCount(memberId);
-	}
+    @UseGuards(AuthGuard)
+    @Query(() => Int)
+    public async getUnreadNotificationsCount(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
+        console.log('Query: getUnreadNotificationsCount');
+        return await this.notificationService.getUnreadNotificationsCount(memberId);
+    }
 
-	@UseGuards(AuthGuard)
-	@Mutation(() => Notification)
-	public async updateNotification(
-		@Args('input') input: NotificationUpdate,
-		@AuthMember('_id') memberId: Types.ObjectId,
-	): Promise<Notification> {
-		console.log('Mutation: updateNotification');
-		return await this.notificationService.updateNotification(memberId, input);
-	}
+    @UseGuards(AuthGuard)
+    @Mutation(() => Notification)
+    public async updateNotification(
+        @Args('input') input: NotificationUpdate,
+        @AuthMember('_id') memberId: Types.ObjectId,
+    ): Promise<Notification> {
+        console.log('Mutation: updateNotification');
+        return await this.notificationService.updateNotification(memberId, input);
+    }
 
-	@UseGuards(AuthGuard)
-	@Mutation(() => Int)
-	public async markAllNotificationsRead(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
-		console.log('Mutation: markAllNotificationsRead');
-		return await this.notificationService.markAllNotificationsRead(memberId);
-	}
+    @UseGuards(AuthGuard)
+    @Mutation(() => Int)
+    public async markAllNotificationsRead(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
+        console.log('Mutation: markAllNotificationsRead');
+        return await this.notificationService.markAllNotificationsRead(memberId);
+    }
 }

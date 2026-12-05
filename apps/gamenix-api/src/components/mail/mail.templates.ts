@@ -14,13 +14,23 @@ const FONT = `-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR'
 // Korean primary, English trailing in lighter grey — one line, same order everywhere.
 const bi = (ko: string, en: string): string => `${ko} <span style="color:#9ca3af;font-weight:normal;">/ ${en}</span>`;
 
-const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (character) => ({
-	'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]));
+const escapeHtml = (value: string): string =>
+	value.replace(
+		/[&<>"']/g,
+		(character) =>
+			({
+				'&': '&amp;',
+				'<': '&lt;',
+				'>': '&gt;',
+				'"': '&quot;',
+				"'": '&#39;',
+			})[character],
+	);
 
-const money = (value: number, currency?: string): string => currency === 'KRW'
-	? `₩${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
-	: `USD ${(value ?? 0).toFixed(2)}`;
+const money = (value: number, currency?: string): string =>
+	currency === 'KRW'
+		? `₩${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+		: `USD ${(value ?? 0).toFixed(2)}`;
 
 // Printed once in a format both audiences read: 2026. 08. 07.
 const formatDate = (date: Date): string =>
@@ -101,7 +111,8 @@ export const orderInvoiceHtml = (order: Order, lines: InvoiceLine[]): string => 
 			'Total',
 		)}</td>
 		<td style="padding:12px 0 0;font-size:16px;font-weight:bold;color:#111827;text-align:right;border-top:2px solid #111827;">${money(
-			order.orderTotal, order.currency,
+			order.orderTotal,
+			order.currency,
 		)}</td>
 	</tr>
 </table>`;

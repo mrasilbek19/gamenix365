@@ -7,7 +7,13 @@ import { MemberType } from '../../libs/enums/member.enum';
 import { ObjectId } from 'mongoose';
 import { ProductService } from './product.service';
 import { Products, Product } from '../../libs/dto/product/product';
-import { ShopProductsInquiry, AllProductsInquiry, OrdinaryInquiry, ProductsInquiry, ProductInput } from '../../libs/dto/product/product.input';
+import {
+    ShopProductsInquiry,
+    AllProductsInquiry,
+    OrdinaryInquiry,
+    ProductsInquiry,
+    ProductInput,
+} from '../../libs/dto/product/product.input';
 import { WithoutGuard } from '../auth/guards/without.guard';
 import { shapeIntoMongoObjectId } from '../../libs/config';
 import { ProductUpdate } from '../../libs/dto/product/product.update';
@@ -15,10 +21,12 @@ import { AuthGuard } from '../auth/guards/auth.guard';
 
 @Resolver(() => Product)
 export class ProductResolver {
-    constructor(private readonly productService: ProductService) { }
+    constructor(private readonly productService: ProductService) {}
 
     @ResolveField(() => String)
-    public currency(@Parent() product: Product): string { return product.currency ?? 'USD'; }
+    public currency(@Parent() product: Product): string {
+        return product.currency ?? 'USD';
+    }
 
     @Roles(MemberType.SHOP)
     @UseGuards(RolesGuard)
@@ -34,10 +42,7 @@ export class ProductResolver {
 
     @UseGuards(WithoutGuard)
     @Query((returns) => Product)
-    public async getProduct(
-        @Args('productId') input: string,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Product> {
+    public async getProduct(@Args('productId') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Product> {
         console.log('Query: getProduct');
         const productId = shapeIntoMongoObjectId(input);
 
@@ -108,7 +113,6 @@ export class ProductResolver {
         return await this.productService.likeTargetProduct(memberId, likeRefId);
     }
 
-
     /** ADMIN **/
 
     @Roles(MemberType.ADMIN)
@@ -125,9 +129,7 @@ export class ProductResolver {
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Mutation((returns) => Product)
-    public async updateProductByAdmin(
-        @Args('input') input: ProductUpdate,
-    ): Promise<Product> {
+    public async updateProductByAdmin(@Args('input') input: ProductUpdate): Promise<Product> {
         console.log('Mutation: updateProductByAdmin');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.productService.updateProductByAdmin(input);
@@ -136,9 +138,7 @@ export class ProductResolver {
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Mutation((returns) => Product)
-    public async removeProductByAdmin(
-        @Args('productId') input: string,
-    ): Promise<Product> {
+    public async removeProductByAdmin(@Args('productId') input: string): Promise<Product> {
         console.log('Mutation: removeProductByAdmin');
         const productId = shapeIntoMongoObjectId(input);
         return await this.productService.removeProductByAdmin(productId);

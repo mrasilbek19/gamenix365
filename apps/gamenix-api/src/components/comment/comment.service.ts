@@ -20,10 +20,9 @@ export class CommentService {
         private readonly memberService: MemberService,
         private readonly productService: ProductService,
         private readonly boardArticleService: BoardArticleService,
-    ) { }
+    ) {}
 
-
-    public async createComment(memberId: ObjectId, input: CommentInput,): Promise<Comment> {
+    public async createComment(memberId: ObjectId, input: CommentInput): Promise<Comment> {
         input.memberId = memberId;
 
         let result = null;
@@ -85,10 +84,7 @@ export class CommentService {
         return result;
     }
 
-    public async getComments(
-        memberId: ObjectId,
-        input: CommentsInquiry,
-    ): Promise<Comments> {
+    public async getComments(memberId: ObjectId, input: CommentsInquiry): Promise<Comments> {
         const { commentRefId } = input.search;
         const match: T = {
             commentRefId: commentRefId,
@@ -114,8 +110,7 @@ export class CommentService {
                 },
             },
         ]);
-        if (!result.length)
-            throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+        if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
 
         return result[0];
     }

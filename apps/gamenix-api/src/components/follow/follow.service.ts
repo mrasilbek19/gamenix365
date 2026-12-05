@@ -5,7 +5,12 @@ import { Follower, Followers, Following, Followings } from '../../libs/dto/follo
 import { MemberService } from '../member/member.service';
 import { Direction, Message } from '../../libs/enums/common.enum';
 import { FollowInquiry } from '../../libs/dto/follow/follow.input';
-import { lookupAuthMemberFollowed, lookupAuthMemberLiked, lookupFollowerData, lookupFollowingData } from '../../libs/config';
+import {
+    lookupAuthMemberFollowed,
+    lookupAuthMemberLiked,
+    lookupFollowerData,
+    lookupFollowingData,
+} from '../../libs/config';
 import { T } from '../../libs/types/common';
 
 @Injectable()
@@ -14,16 +19,11 @@ export class FollowService {
         @InjectModel('Follow')
         private readonly followModel: Model<Follower | Following>,
         private readonly memberService: MemberService,
-    ) { }
+    ) {}
 
-    public async subscribe(
-        followerId: ObjectId,
-        followingId: ObjectId,
-    ): Promise<Follower> {
+    public async subscribe(followerId: ObjectId, followingId: ObjectId): Promise<Follower> {
         if (followerId.toString() === followingId.toString()) {
-            throw new InternalServerErrorException(
-                Message.SELF_SUBSCRIPTION_DENIED,
-            );
+            throw new InternalServerErrorException(Message.SELF_SUBSCRIPTION_DENIED);
         }
 
         const targetMember = await this.memberService.getMember(null, followingId);
@@ -49,10 +49,7 @@ export class FollowService {
         return result;
     }
 
-    private async registerSubscription(
-        followerId: ObjectId,
-        followingId: ObjectId,
-    ): Promise<Follower> {
+    private async registerSubscription(followerId: ObjectId, followingId: ObjectId): Promise<Follower> {
         try {
             return await this.followModel.create({
                 followingId: followingId,
@@ -78,21 +75,18 @@ export class FollowService {
         await this.memberService.memberStatsEditor({
             _id: followerId,
             targetKey: 'memberFollowings',
-            modifier: -1
+            modifier: -1,
         });
         await this.memberService.memberStatsEditor({
             _id: followingId,
             targetKey: 'memberFollowers',
-            modifier: -1
+            modifier: -1,
         });
 
         return result;
     }
 
-    public async getMemberFollowings(
-        memberId: ObjectId,
-        input: FollowInquiry,
-    ): Promise<Followings> {
+    public async getMemberFollowings(memberId: ObjectId, input: FollowInquiry): Promise<Followings> {
         const { page, limit, search } = input;
 
         if (!search?.followerId) throw new InternalServerErrorException(Message.BAD_REQUEST);
@@ -108,7 +102,7 @@ export class FollowService {
                         list: [
                             { $skip: (page - 1) * limit },
                             { $limit: limit },
-                            lookupAuthMemberLiked(memberId, "$followingId"),
+                            lookupAuthMemberLiked(memberId, '$followingId'),
                             lookupAuthMemberFollowed({ followerId: memberId, followingId: '$followingId' }),
                             lookupFollowingData,
                             { $unwind: '$followingData' },
@@ -119,16 +113,12 @@ export class FollowService {
             ])
             .exec();
 
-        if (!result.length)
-            throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+        if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
 
         return result[0];
     }
 
-    public async getMemberFollowers(
-        memberId: ObjectId,
-        input: FollowInquiry,
-    ): Promise<Followers> {
+    public async getMemberFollowers(memberId: ObjectId, input: FollowInquiry): Promise<Followers> {
         const { page, limit, search } = input;
 
         if (!search?.followingId) {
@@ -150,7 +140,7 @@ export class FollowService {
                         list: [
                             { $skip: (page - 1) * limit },
                             { $limit: limit },
-                            lookupAuthMemberLiked(memberId, "$followerId"),
+                            lookupAuthMemberLiked(memberId, '$followerId'),
                             lookupAuthMemberFollowed({ followerId: memberId, followingId: '$followerId' }),
                             lookupFollowerData,
                             { $unwind: '$followerData' },

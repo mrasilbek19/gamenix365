@@ -11,14 +11,11 @@ import { FollowInquiry } from '../../libs/dto/follow/follow.input';
 
 @Resolver()
 export class FollowResolver {
-    constructor(private readonly followService: FollowService) { }
+    constructor(private readonly followService: FollowService) {}
 
     @UseGuards(AuthGuard)
     @Mutation((returns) => Follower)
-    public async subscribe(
-        @Args('input') input: string,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Follower> {
+    public async subscribe(@Args('input') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Follower> {
         console.log('Mutation: subscribe');
         const followingId = shapeIntoMongoObjectId(input);
         return await this.followService.subscribe(memberId, followingId);
@@ -26,10 +23,7 @@ export class FollowResolver {
 
     @UseGuards(AuthGuard)
     @Mutation((returns) => Follower)
-    public async unsubscribe(
-        @Args('input') input: string,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Follower> {
+    public async unsubscribe(@Args('input') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Follower> {
         console.log('Mutation: unsubscribe');
         const followingId = shapeIntoMongoObjectId(input);
         return await this.followService.unsubscribe(memberId, followingId);
@@ -47,7 +41,6 @@ export class FollowResolver {
         return await this.followService.getMemberFollowings(memberId, input);
     }
 
-
     @UseGuards(WithoutGuard)
     @Query((returns) => Followers)
     public async getMemberFollowers(
@@ -59,5 +52,4 @@ export class FollowResolver {
         input.search.followingId = shapeIntoMongoObjectId(followingId);
         return await this.followService.getMemberFollowers(memberId, input);
     }
-
 }

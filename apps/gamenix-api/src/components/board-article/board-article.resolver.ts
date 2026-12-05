@@ -5,7 +5,11 @@ import { AuthMember } from '../auth/decorators/authMember.decorator';
 import { WithoutGuard } from '../auth/guards/without.guard';
 import { BoardArticleService } from './board-article.service';
 import { BoardArticleUpdate } from '../../libs/dto/board-article/board-article.update';
-import { AllBoardArticlesInquiry, BoardArticleInput, BoardArticlesInquiry } from '../../libs/dto/board-article/board-article.input';
+import {
+    AllBoardArticlesInquiry,
+    BoardArticleInput,
+    BoardArticlesInquiry,
+} from '../../libs/dto/board-article/board-article.input';
 import { BoardArticle, BoardArticles } from '../../libs/dto/board-article/board-article';
 import { shapeIntoMongoObjectId } from '../../libs/config';
 import { ObjectId } from 'mongoose';
@@ -15,7 +19,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 
 @Resolver()
 export class BoardArticleResolver {
-    constructor(private readonly boardArticleService: BoardArticleService) { }
+    constructor(private readonly boardArticleService: BoardArticleService) {}
 
     @UseGuards(AuthGuard)
     @Mutation((returns) => BoardArticle)
@@ -69,8 +73,6 @@ export class BoardArticleResolver {
         const likeRefId = shapeIntoMongoObjectId(input);
         return await this.boardArticleService.likeTargetBoardArticle(memberId, likeRefId);
     }
-
-
 
     /** ADMIN **/
 

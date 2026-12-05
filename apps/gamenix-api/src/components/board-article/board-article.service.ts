@@ -1,15 +1,19 @@
-import { BadRequestException, Injectable, InternalServerErrorException, } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
-import { BoardArticle, BoardArticles, } from '../../libs/dto/board-article/board-article';
+import { BoardArticle, BoardArticles } from '../../libs/dto/board-article/board-article';
 import { MemberService } from '../member/member.service';
 import { ViewService } from '../view/view.service';
-import { AllBoardArticlesInquiry, BoardArticleInput, BoardArticlesInquiry, } from '../../libs/dto/board-article/board-article.input';
+import {
+    AllBoardArticlesInquiry,
+    BoardArticleInput,
+    BoardArticlesInquiry,
+} from '../../libs/dto/board-article/board-article.input';
 import { Direction, Message } from '../../libs/enums/common.enum';
 import { BoardArticleStatus } from '../../libs/enums/board-article.enum';
 import { ViewGroup } from '../../libs/enums/view.enum';
 import { BoardArticleUpdate } from '../../libs/dto/board-article/board-article.update';
-import { lookupAuthMemberLiked, lookupMember, shapeIntoMongoObjectId, } from '../../libs/config';
+import { lookupAuthMemberLiked, lookupMember, shapeIntoMongoObjectId } from '../../libs/config';
 import { StatisticModifier, T } from '../../libs/types/common';
 import { LikeService } from '../like/like.service';
 import { LikeInput } from '../../libs/dto/like/like.input';
@@ -23,12 +27,9 @@ export class BoardArticleService {
         private readonly memberService: MemberService,
         private readonly viewService: ViewService,
         private readonly likeService: LikeService,
-    ) { }
+    ) {}
 
-    public async createBoardArticle(
-        memberId: ObjectId,
-        input: BoardArticleInput,
-    ): Promise<BoardArticle> {
+    public async createBoardArticle(memberId: ObjectId, input: BoardArticleInput): Promise<BoardArticle> {
         input.memberId = memberId;
 
         try {
@@ -64,7 +65,6 @@ export class BoardArticleService {
                 targetBoardArticle.articleViews++;
             }
 
-
             const likeInput = {
                 memberId: memberId,
                 likeRefId: articleId,
@@ -77,7 +77,6 @@ export class BoardArticleService {
         targetBoardArticle.memberData = await this.memberService.getMember(null, targetBoardArticle.memberId);
         return targetBoardArticle;
     }
-
 
     public async updateBoardArticle(memberId: ObjectId, input: BoardArticleUpdate): Promise<BoardArticle> {
         const { _id, articleStatus } = input;
@@ -101,10 +100,7 @@ export class BoardArticleService {
         return result;
     }
 
-    public async getBoardArticles(
-        memberId: ObjectId,
-        input: BoardArticlesInquiry,
-    ): Promise<BoardArticles> {
+    public async getBoardArticles(memberId: ObjectId, input: BoardArticlesInquiry): Promise<BoardArticles> {
         const { articleCategory, text } = input.search;
 
         const match: T = {
@@ -150,11 +146,7 @@ export class BoardArticleService {
         return result[0];
     }
 
-
-    public async likeTargetBoardArticle(
-        memberId: ObjectId,
-        likeRefId: ObjectId,
-    ): Promise<BoardArticle> {
+    public async likeTargetBoardArticle(memberId: ObjectId, likeRefId: ObjectId): Promise<BoardArticle> {
         const target: BoardArticle = await this.boardArticleModel
             .findOne({
                 _id: likeRefId,
@@ -219,10 +211,7 @@ export class BoardArticleService {
         return result[0];
     }
 
-
-    public async updateBoardArticleByAdmin(
-        input: BoardArticleUpdate,
-    ): Promise<BoardArticle> {
+    public async updateBoardArticleByAdmin(input: BoardArticleUpdate): Promise<BoardArticle> {
         const { _id, articleStatus } = input;
 
         const result = await this.boardArticleModel
@@ -253,17 +242,13 @@ export class BoardArticleService {
         return result;
     }
 
-    public async removeBoardArticleByAdmin(
-        articleId: ObjectId,
-    ): Promise<BoardArticle> {
+    public async removeBoardArticleByAdmin(articleId: ObjectId): Promise<BoardArticle> {
         const search: T = {
             _id: articleId,
             articleStatus: BoardArticleStatus.DELETE,
         };
 
-        const result = await this.boardArticleModel
-            .findOneAndDelete(search)
-            .exec();
+        const result = await this.boardArticleModel.findOneAndDelete(search).exec();
 
         if (!result) {
             throw new InternalServerErrorException(Message.REMOVE_FAILED);

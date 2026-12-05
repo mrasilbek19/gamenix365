@@ -14,9 +14,9 @@ import MemberSchema from 'apps/gamenix-api/src/schemas/Member.model';
     DatabaseModule,
     ScheduleModule.forRoot(),
     MongooseModule.forFeature([{ name: 'Product', schema: ProductSchema }]),
-    MongooseModule.forFeature([{ name: "Member", schema: MemberSchema }]),
+    MongooseModule.forFeature([{ name: 'Member', schema: MemberSchema }]),
   ],
   controllers: [BatchController],
   providers: [BatchService],
 })
-export class BatchModule { }
+export class BatchModule {}

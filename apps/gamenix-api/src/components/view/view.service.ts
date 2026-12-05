@@ -11,9 +11,7 @@ import { ViewGroup } from '../../libs/enums/view.enum';
 
 @Injectable()
 export class ViewService {
-    constructor(
-        @InjectModel('View') private readonly viewModel: Model<View>,
-    ) { }
+    constructor(@InjectModel('View') private readonly viewModel: Model<View>) {}
 
     public async recordView(input: ViewInput): Promise<View | null> {
         const viewExist = await this.checkViewExistence(input);
@@ -31,10 +29,7 @@ export class ViewService {
         return await this.viewModel.findOne(search).exec();
     }
 
-    public async getVisitedProducts(
-        memberId: ObjectId,
-        input: OrdinaryInquiry,
-    ): Promise<Products> {
+    public async getVisitedProducts(memberId: ObjectId, input: OrdinaryInquiry): Promise<Products> {
         const { page, limit } = input;
         const match: T = {
             viewGroup: ViewGroup.PRODUCT,

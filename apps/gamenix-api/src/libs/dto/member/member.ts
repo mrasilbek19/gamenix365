@@ -95,14 +95,12 @@ export class Member {
     @Field(() => String, { nullable: true })
     accessToken?: string;
 
-
     /**From aggrigation**/
     @Field(() => [MeLiked], { nullable: true })
     meLiked?: MeLiked[];
 
     @Field(() => [MeFollowed], { nullable: true })
     meFollowed?: MeFollowed[];
-
 }
 
 @ObjectType()

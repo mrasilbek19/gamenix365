@@ -1,7 +1,16 @@
 import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { MemberService } from './member.service';
 import { BadRequestException, InternalServerErrorException, UseGuards } from '@nestjs/common';
-import { AgentsInquiry, GoogleLoginInput, LoginInput, MemberInput, MembersInquiry, PasswordResetInput, PasswordResetRequestInput, PasswordResetVerifyInput } from '../../libs/dto/member/member.input';
+import {
+    AgentsInquiry,
+    GoogleLoginInput,
+    LoginInput,
+    MemberInput,
+    MembersInquiry,
+    PasswordResetInput,
+    PasswordResetRequestInput,
+    PasswordResetVerifyInput,
+} from '../../libs/dto/member/member.input';
 import { Member, Members } from '../../libs/dto/member/member';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { AuthMember } from '../auth/decorators/authMember.decorator';
@@ -19,7 +28,7 @@ import { mkdir } from 'fs/promises';
 
 @Resolver(() => Member)
 export class MemberResolver {
-    constructor(private readonly memberService: MemberService) { }
+    constructor(private readonly memberService: MemberService) {}
 
     // Applies to every Member result, including members loaded through aggregation lookups.
     @ResolveField(() => String, { nullable: true })
@@ -30,10 +39,13 @@ export class MemberResolver {
     }
 
     @ResolveField(() => Boolean, { nullable: true })
-    public async memberEmailVerified(@Parent() member: Member, @AuthMember('_id') memberId: ObjectId): Promise<boolean | null> {
+    public async memberEmailVerified(
+        @Parent() member: Member,
+        @AuthMember('_id') memberId: ObjectId,
+    ): Promise<boolean | null> {
         if (!memberId || String(memberId) !== String(member._id)) return null;
         const result = await this.memberService.getMemberEmail(memberId);
-        return result ? result.memberEmailVerified ?? false : null;
+        return result ? (result.memberEmailVerified ?? false) : null;
     }
 
     @ResolveField(() => String)
@@ -78,13 +90,13 @@ export class MemberResolver {
     @Mutation(() => Member)
     public async updateMember(
         @Args('input') input: MemberUpdate,
-        @AuthMember('_id') memberId: ObjectId
+        @AuthMember('_id') memberId: ObjectId,
     ): Promise<Member> {
         console.log('Mutation: updateMember');
         if (input.shopName !== undefined && String(input._id) !== String(memberId)) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
-        delete input._id
+        delete input._id;
         return await this.memberService.updateMember(memberId, input);
     }
 
@@ -92,8 +104,8 @@ export class MemberResolver {
     @Query(() => String)
     public async checkAuth(@AuthMember('memberNick') memberNick: string): Promise<string> {
         console.log('Query: checkAuth');
-        console.log(" ----------------------> ", memberNick)
-        return `Hi ${memberNick}`
+        console.log(' ----------------------> ', memberNick);
+        return `Hi ${memberNick}`;
     }
 
     @Roles(MemberType.USER, MemberType.SHOP)
@@ -101,17 +113,15 @@ export class MemberResolver {
     @Query(() => String)
     public async checkAuthRoles(@AuthMember() authmember: Member): Promise<string> {
         console.log('Query: checkAuthRoles');
-        console.log(" ----------------------> ", authmember.memberType)
-        return `Hi ${authmember.memberNick} you are ${authmember.memberType} (memberId: ${authmember._id})`
+        console.log(' ----------------------> ', authmember.memberType);
+        return `Hi ${authmember.memberNick} you are ${authmember.memberType} (memberId: ${authmember._id})`;
     }
-
 
     @UseGuards(WithoutGuard)
     @Query(() => Member)
-    public async getMember(@Args('memberId') input: string,
-        @AuthMember('_id') memberId: ObjectId): Promise<Member> {
+    public async getMember(@Args('memberId') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Member> {
         console.log('Query: getMember');
-        const targetId = shapeIntoMongoObjectId(input)
+        const targetId = shapeIntoMongoObjectId(input);
         return await this.memberService.getMember(memberId, targetId);
     }
 
@@ -136,25 +146,21 @@ export class MemberResolver {
         return await this.memberService.likeTargetMember(memberId, likeRefId);
     }
 
-
     /* ADMIN */
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Query(() => Members)
-    public async getAllMembersByAdmin(
-        @Args('input') input: MembersInquiry,
-    ): Promise<Members> {
+    public async getAllMembersByAdmin(@Args('input') input: MembersInquiry): Promise<Members> {
         console.log('Query: getAllMembersByAdmin');
         return await this.memberService.getAllMembersByAdmin(input);
     }
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Mutation(() => Member)
-    public async updateMemberByAdmin(@Args('input') input: MemberUpdate,): Promise<Member> {
+    public async updateMemberByAdmin(@Args('input') input: MemberUpdate): Promise<Member> {
         console.log('Mutation: updateMember');
         return this.memberService.updateMemberByAdmin(input);
     }
-
 
     private async prepareUploadTarget(target: String): Promise<void> {
         if (!['member', 'article', 'property', 'product', 'event'].includes(String(target))) {
@@ -233,5 +239,4 @@ export class MemberResolver {
         await Promise.all(promisedList);
         return uploadedImages;
     }
-
 }

@@ -12,9 +12,7 @@ import { OrdinaryInquiry } from '../../libs/dto/product/product.input';
 
 @Injectable()
 export class LikeService {
-    constructor(
-        @InjectModel('Like') private readonly likeModel: Model<Like>,
-    ) { }
+    constructor(@InjectModel('Like') private readonly likeModel: Model<Like>) {}
 
     public async toggleLike(input: LikeInput): Promise<number> {
         const search: T = {
@@ -47,10 +45,7 @@ export class LikeService {
         return result ? [{ memberId: memberId, likeRefId: likeRefId, myFavorite: true }] : [];
     }
 
-    public async getFavoriteProducts(
-        memberId: ObjectId,
-        input: OrdinaryInquiry,
-    ): Promise<Products> {
+    public async getFavoriteProducts(memberId: ObjectId, input: OrdinaryInquiry): Promise<Products> {
         const { page, limit } = input;
 
         const match: T = {

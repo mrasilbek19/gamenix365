@@ -9,25 +9,25 @@ import { PaymentService } from './payment.service';
 @Resolver()
 @UseGuards(AuthGuard)
 export class PaymentResolver {
-	constructor(private readonly paymentService: PaymentService) {}
+    constructor(private readonly paymentService: PaymentService) {}
 
-	@Query(() => OrderPayment)
-	public getOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-		return this.paymentService.getOrderPayment(memberId, orderId);
-	}
+    @Query(() => OrderPayment)
+    public getOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+        return this.paymentService.getOrderPayment(memberId, orderId);
+    }
 
-	@Mutation(() => PaymentCheckout)
-	public prepareOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-		return this.paymentService.prepareOrderPayment(memberId, orderId);
-	}
+    @Mutation(() => PaymentCheckout)
+    public prepareOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+        return this.paymentService.prepareOrderPayment(memberId, orderId);
+    }
 
-	@Mutation(() => OrderPayment)
-	public verifyOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-		return this.paymentService.verifyOrderPayment(memberId, orderId);
-	}
+    @Mutation(() => OrderPayment)
+    public verifyOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+        return this.paymentService.verifyOrderPayment(memberId, orderId);
+    }
 
-	@Mutation(() => OrderPayment)
-	public cancelOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-		return this.paymentService.cancelOrderPayment(memberId, orderId);
-	}
+    @Mutation(() => OrderPayment)
+    public cancelOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+        return this.paymentService.cancelOrderPayment(memberId, orderId);
+    }
 }

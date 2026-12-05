@@ -18,4 +18,4 @@ import { AuthModule } from '../auth/auth.module';
   ],
   providers: [ReviewResolver, ReviewService],
 })
-export class ReviewModule { }
+export class ReviewModule {}

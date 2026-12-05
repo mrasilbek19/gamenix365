@@ -1,5 +1,19 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsInt, IsMongoId, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+	ArrayMaxSize,
+	IsArray,
+	IsEnum,
+	IsIn,
+	IsInt,
+	IsMongoId,
+	IsNotEmpty,
+	IsOptional,
+	IsString,
+	Max,
+	MaxLength,
+	Min,
+	ValidateNested,
+} from 'class-validator';
 import { ReviewGroup } from '../../enums/review.enum';
 import { Field, InputType, Int } from '@nestjs/graphql';
 import { Direction } from '../../enums/common.enum';

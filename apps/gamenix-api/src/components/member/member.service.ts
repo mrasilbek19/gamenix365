@@ -1,8 +1,23 @@
-import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Optional, UnauthorizedException } from '@nestjs/common';
+import {
+    BadRequestException,
+    ConflictException,
+    Injectable,
+    InternalServerErrorException,
+    Optional,
+    UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 import { Member, Members } from '../../libs/dto/member/member';
-import { AgentsInquiry, LoginInput, MemberInput, MembersInquiry, PasswordResetInput, PasswordResetRequestInput, PasswordResetVerifyInput } from '../../libs/dto/member/member.input';
+import {
+    AgentsInquiry,
+    LoginInput,
+    MemberInput,
+    MembersInquiry,
+    PasswordResetInput,
+    PasswordResetRequestInput,
+    PasswordResetVerifyInput,
+} from '../../libs/dto/member/member.input';
 import { Direction, Message } from '../../libs/enums/common.enum';
 import { MemberAuthType, MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { AuthService } from '../auth/auth.service';
@@ -25,28 +40,33 @@ import { createHash, randomBytes, randomInt } from 'crypto';
 const RESET_CODE_TTL_MINUTES = 3;
 const RESET_SESSION_TTL_MINUTES = 10;
 const MAX_RESET_ATTEMPTS = 5;
-const resetMember = { deletedAt: null, $or: [
-    { memberStatus: MemberStatus.ACTIVE },
-    { memberStatus: MemberStatus.PENDING, memberType: MemberType.SHOP },
-] };
+const resetMember = {
+    deletedAt: null,
+    $or: [{ memberStatus: MemberStatus.ACTIVE }, { memberStatus: MemberStatus.PENDING, memberType: MemberType.SHOP }],
+};
 
 @Injectable()
 export class MemberService {
     constructor(
-        @InjectModel("Member") private readonly memberModel: Model<Member>,
-        @InjectModel("Follow") private readonly followModel: Model<Follower | Following>,
+        @InjectModel('Member') private readonly memberModel: Model<Member>,
+        @InjectModel('Follow') private readonly followModel: Model<Follower | Following>,
         private authService: AuthService,
         private viewService: ViewService,
         private likeService: LikeService,
         @InjectModel('PasswordReset') private readonly passwordResetModel: Model<PasswordReset>,
         private readonly mailService: MailService,
         @Optional() private readonly notificationService?: NotificationService,
-    ) { }
+    ) {}
 
     public async assertActiveShop(memberId: ObjectId): Promise<void> {
-        const shop = await this.memberModel.findOne({
-            _id: memberId, memberType: MemberType.SHOP, memberStatus: MemberStatus.ACTIVE,
-        }).lean().exec();
+        const shop = await this.memberModel
+            .findOne({
+                _id: memberId,
+                memberType: MemberType.SHOP,
+                memberStatus: MemberStatus.ACTIVE,
+            })
+            .lean()
+            .exec();
         if (!shop) throw new BadRequestException('An active approved shop is required');
     }
 
@@ -67,12 +87,12 @@ export class MemberService {
         try {
             const result = await this.memberModel.create(input);
             result.accessToken = await this.authService.createToken(result);
-            return result
+            return result;
         } catch (err) {
             if (err.code === 11000 && (err.keyPattern?.memberEmail || err.keyValue?.memberEmail)) {
                 throw new BadRequestException(Message.USED_MEMBER_EMAIL);
             }
-            throw new BadRequestException(Message.USED_MEMBER_NICK_OR_PHONE)
+            throw new BadRequestException(Message.USED_MEMBER_NICK_OR_PHONE);
         }
     }
 
@@ -89,11 +109,12 @@ export class MemberService {
             throw new InternalServerErrorException(Message.BLOCKED_USER);
         }
 
-        if (!response.memberPassword) throw new UnauthorizedException('Use Continue with Google to sign in to this account.');
+        if (!response.memberPassword)
+            throw new UnauthorizedException('Use Continue with Google to sign in to this account.');
         const isMatch = await this.authService.comparePassword(input.memberPassword, response.memberPassword);
         if (!isMatch) throw new InternalServerErrorException(Message.WRONG_PASSWORD);
 
-        response.accessToken = await this.authService.createToken(response)
+        response.accessToken = await this.authService.createToken(response);
 
         return response;
     }
@@ -105,7 +126,9 @@ export class MemberService {
         let response = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
         if (!response) {
             if (await this.memberModel.exists({ memberEmail })) {
-                throw new ConflictException('An account already uses this email. Sign in with your existing method; account linking is not enabled.');
+                throw new ConflictException(
+                    'An account already uses this email. Sign in with your existing method; account linking is not enabled.',
+                );
             }
             try {
                 response = await this.memberModel.create({
@@ -120,13 +143,21 @@ export class MemberService {
                     // Google supplies no phone or password. Leave both absent.
                 });
             } catch (err) {
-                if (err.code !== 11000) throw new InternalServerErrorException('Google sign-in could not be completed. Please try again.');
+                if (err.code !== 11000)
+                    throw new InternalServerErrorException('Google sign-in could not be completed. Please try again.');
                 // A concurrent request for the same subject can reuse its one existing account.
                 response = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
-                if (!response) throw new ConflictException('An account already uses this email or username. Sign in with your existing method.');
+                if (!response)
+                    throw new ConflictException(
+                        'An account already uses this email or username. Sign in with your existing method.',
+                    );
             }
         }
-        if (response.memberType !== MemberType.USER || response.memberStatus !== MemberStatus.ACTIVE || response.deletedAt) {
+        if (
+            response.memberType !== MemberType.USER ||
+            response.memberStatus !== MemberStatus.ACTIVE ||
+            response.deletedAt
+        ) {
             throw new UnauthorizedException('This account cannot use Google sign-in.');
         }
         response.accessToken = await this.authService.createToken(response);
@@ -164,7 +195,10 @@ export class MemberService {
                 RESET_CODE_TTL_MINUTES,
             );
         } catch {
-            await this.passwordResetModel.deleteOne({ _id: reset._id }).exec().catch(() => undefined);
+            await this.passwordResetModel
+                .deleteOne({ _id: reset._id })
+                .exec()
+                .catch(() => undefined);
         }
 
         return true;
@@ -181,7 +215,15 @@ export class MemberService {
 
         const reset: PasswordReset = await this.passwordResetModel
             .findOneAndUpdate(
-                { memberId: member._id, emailSnapshot: member.memberEmail, passwordSnapshot: member.memberPassword, consumedAt: null, expiresAt: { $gt: new Date() }, attempts: { $lt: MAX_RESET_ATTEMPTS }, resetTokenHash: { $exists: false } },
+                {
+                    memberId: member._id,
+                    emailSnapshot: member.memberEmail,
+                    passwordSnapshot: member.memberPassword,
+                    consumedAt: null,
+                    expiresAt: { $gt: new Date() },
+                    attempts: { $lt: MAX_RESET_ATTEMPTS },
+                    resetTokenHash: { $exists: false },
+                },
                 { $inc: { attempts: 1 } },
                 { new: true, sort: { createdAt: -1 } },
             )
@@ -194,7 +236,12 @@ export class MemberService {
         const resetToken = randomBytes(32).toString('hex');
         const result = await this.passwordResetModel
             .updateOne(
-                { _id: reset._id, consumedAt: null, expiresAt: { $gt: new Date() }, resetTokenHash: { $exists: false } },
+                {
+                    _id: reset._id,
+                    consumedAt: null,
+                    expiresAt: { $gt: new Date() },
+                    resetTokenHash: { $exists: false },
+                },
                 {
                     resetTokenHash: this.hashResetToken(resetToken),
                     expiresAt: new Date(Date.now() + RESET_SESSION_TTL_MINUTES * 60 * 1000),
@@ -209,17 +256,29 @@ export class MemberService {
     public async resetPassword(input: PasswordResetInput): Promise<boolean> {
         const memberPassword = await this.authService.hashPassword(input.memberPassword);
         const reset: PasswordReset = await this.passwordResetModel
-            .findOneAndUpdate({
-                resetTokenHash: this.hashResetToken(input.resetToken),
-                consumedAt: null,
-                expiresAt: { $gt: new Date() },
-            }, { consumedAt: new Date() }, { new: true })
+            .findOneAndUpdate(
+                {
+                    resetTokenHash: this.hashResetToken(input.resetToken),
+                    consumedAt: null,
+                    expiresAt: { $gt: new Date() },
+                },
+                { consumedAt: new Date() },
+                { new: true },
+            )
             .select('+passwordSnapshot')
             .exec();
         if (!reset) throw new BadRequestException(Message.EXPIRED_RESET_SESSION);
 
         const result = await this.memberModel
-            .updateOne({ _id: reset.memberId, memberEmail: reset.emailSnapshot, memberPassword: reset.passwordSnapshot, ...resetMember }, { memberPassword: memberPassword })
+            .updateOne(
+                {
+                    _id: reset.memberId,
+                    memberEmail: reset.emailSnapshot,
+                    memberPassword: reset.passwordSnapshot,
+                    ...resetMember,
+                },
+                { memberPassword: memberPassword },
+            )
             .exec();
         if (!result.matchedCount) throw new InternalServerErrorException(Message.UPDATE_FAILED);
 
@@ -236,10 +295,7 @@ export class MemberService {
         return createHash('sha256').update(resetToken).digest('hex');
     }
 
-    public async updateMember(
-        memberId: ObjectId,
-        input: MemberUpdate,
-    ): Promise<Member> {
+    public async updateMember(memberId: ObjectId, input: MemberUpdate): Promise<Member> {
         if (input.memberType !== undefined || input.memberStatus !== undefined) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
@@ -261,11 +317,7 @@ export class MemberService {
             input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         }
         const result: Member = await this.memberModel
-            .findOneAndUpdate(
-                search,
-                input,
-                { new: true, runValidators: true },
-            )
+            .findOneAndUpdate(search, input, { new: true, runValidators: true })
             .exec()
             .catch((err) => {
                 if (err.code === 11000 && (err.keyPattern?.memberEmail || err.keyValue?.memberEmail)) {
@@ -279,7 +331,10 @@ export class MemberService {
         }
 
         if (input.memberEmail !== undefined || input.memberPassword !== undefined) {
-            await this.passwordResetModel.deleteMany({ memberId: result._id, consumedAt: null }).exec().catch(() => undefined);
+            await this.passwordResetModel
+                .deleteMany({ memberId: result._id, consumedAt: null })
+                .exec()
+                .catch(() => undefined);
         }
         result.accessToken = await this.authService.createToken(result);
 
@@ -290,9 +345,10 @@ export class MemberService {
         const search: T = {
             _id: targetId,
             memberStatus: {
-                $in: String(memberId) === String(targetId)
-                    ? [MemberStatus.ACTIVE, MemberStatus.BLOCK, MemberStatus.PENDING, MemberStatus.DELETE]
-                    : [MemberStatus.ACTIVE, MemberStatus.BLOCK],
+                $in:
+                    String(memberId) === String(targetId)
+                        ? [MemberStatus.ACTIVE, MemberStatus.BLOCK, MemberStatus.PENDING, MemberStatus.DELETE]
+                        : [MemberStatus.ACTIVE, MemberStatus.BLOCK],
             },
         };
 
@@ -320,14 +376,14 @@ export class MemberService {
     }
 
     public async getMemberEmail(memberId: ObjectId): Promise<Pick<Member, 'memberEmail' | 'memberEmailVerified'>> {
-        return await this.memberModel.findOne({ _id: memberId })
-            .select('memberEmail memberEmailVerified').lean().exec();
+        return await this.memberModel
+            .findOne({ _id: memberId })
+            .select('memberEmail memberEmailVerified')
+            .lean()
+            .exec();
     }
 
-    public async getAgents(
-        memberId: ObjectId,
-        input: AgentsInquiry,
-    ): Promise<Members> {
+    public async getAgents(memberId: ObjectId, input: AgentsInquiry): Promise<Members> {
         const { text } = input.search;
 
         const match: T = {
@@ -336,14 +392,14 @@ export class MemberService {
         };
 
         const sort: T = {
-            [input?.sort ?? "createdAt"]: input?.direction ?? Direction.DESC,
+            [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC,
         };
 
         if (text) {
-            const searchText = { $regex: new RegExp(text, "i") };
+            const searchText = { $regex: new RegExp(text, 'i') };
             match.$or = [{ shopName: searchText }, { memberFullName: searchText }, { memberNick: searchText }];
         }
-        console.log("match:", match);
+        console.log('match:', match);
 
         const result = await this.memberModel
             .aggregate([
@@ -357,7 +413,7 @@ export class MemberService {
                             { $project: { memberEmail: 0, memberEmailVerified: 0 } },
                             lookupAuthMemberLiked(memberId),
                         ],
-                        metaCounter: [{ $count: "total" }],
+                        metaCounter: [{ $count: 'total' }],
                     },
                 },
             ])
@@ -370,9 +426,10 @@ export class MemberService {
         return result[0];
     }
 
-
     public async likeTargetMember(memberId: ObjectId, likeRefId: ObjectId): Promise<Member> {
-        const target: Member = await this.memberModel.findOne({ _id: likeRefId, memberStatus: MemberStatus.ACTIVE }).exec();
+        const target: Member = await this.memberModel
+            .findOne({ _id: likeRefId, memberStatus: MemberStatus.ACTIVE })
+            .exec();
         if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
 
         const input: LikeInput = {
@@ -381,7 +438,6 @@ export class MemberService {
             likeGroup: LikeGroup.MEMBER,
         };
 
-        // LIKE TOGGLE via Like modules
         const modifier: number = await this.likeService.toggleLike(input);
         const result = await this.memberStatsEditor({ _id: likeRefId, targetKey: 'memberLikes', modifier: modifier });
 
@@ -389,10 +445,7 @@ export class MemberService {
         return result;
     }
 
-
-    public async getAllMembersByAdmin(
-        input: MembersInquiry,
-    ): Promise<Members> {
+    public async getAllMembersByAdmin(input: MembersInquiry): Promise<Members> {
         const { memberStatus, memberType, text } = input.search;
 
         const match: T = {};
@@ -430,9 +483,10 @@ export class MemberService {
     }
 
     public async updateMemberByAdmin(input: MemberUpdate): Promise<Member> {
-        const previousMember = input.memberStatus === undefined
-            ? null
-            : await this.memberModel.findOne({ _id: input._id }).select('memberType memberStatus').lean().exec();
+        const previousMember =
+            input.memberStatus === undefined
+                ? null
+                : await this.memberModel.findOne({ _id: input._id }).select('memberType memberStatus').lean().exec();
         this.prepareMemberEmail(input);
         this.prepareShopName(input);
         const search: T = { _id: input._id };
@@ -465,23 +519,36 @@ export class MemberService {
             });
         if (!result) throw new InternalServerErrorException(Message.UPDATE_FAILED);
         if (input.memberEmail !== undefined || input.memberPassword !== undefined) {
-            await this.passwordResetModel.deleteMany({ memberId: result._id, consumedAt: null }).exec().catch(() => undefined);
+            await this.passwordResetModel
+                .deleteMany({ memberId: result._id, consumedAt: null })
+                .exec()
+                .catch(() => undefined);
         }
 
-        if (previousMember?.memberType === MemberType.SHOP && result.memberType === MemberType.SHOP &&
+        if (
+            previousMember?.memberType === MemberType.SHOP &&
+            result.memberType === MemberType.SHOP &&
             previousMember.memberStatus === MemberStatus.PENDING &&
-            result.memberStatus === MemberStatus.ACTIVE) {
+            result.memberStatus === MemberStatus.ACTIVE
+        ) {
             await this.notificationService?.createNotification({
-                notificationType: NotificationType.SHOP_APPROVED, notificationGroup: NotificationGroup.SHOP,
-                notificationTitle: 'Shop approved', notificationDesc: 'Your shop can now use the marketplace.',
+                notificationType: NotificationType.SHOP_APPROVED,
+                notificationGroup: NotificationGroup.SHOP,
+                notificationTitle: 'Shop approved',
+                notificationDesc: 'Your shop can now use the marketplace.',
                 receiverId: new Types.ObjectId(String(result._id)),
             });
-        } else if (previousMember?.memberType === MemberType.SHOP && result.memberType === MemberType.SHOP &&
+        } else if (
+            previousMember?.memberType === MemberType.SHOP &&
+            result.memberType === MemberType.SHOP &&
             previousMember.memberStatus === MemberStatus.PENDING &&
-            result.memberStatus === MemberStatus.BLOCK) {
+            result.memberStatus === MemberStatus.BLOCK
+        ) {
             await this.notificationService?.createNotification({
-                notificationType: NotificationType.SHOP_REJECTED, notificationGroup: NotificationGroup.SHOP,
-                notificationTitle: 'Shop application rejected', notificationDesc: 'Your shop application was rejected.',
+                notificationType: NotificationType.SHOP_REJECTED,
+                notificationGroup: NotificationGroup.SHOP,
+                notificationTitle: 'Shop application rejected',
+                notificationDesc: 'Your shop application was rejected.',
                 receiverId: new Types.ObjectId(String(result._id)),
             });
         }
@@ -510,19 +577,12 @@ export class MemberService {
         (input as T).memberEmailVerified = false;
     }
 
-    private async checkSubscription(
-        followerId: ObjectId,
-        followingId: ObjectId,
-    ): Promise<MeFollowed[]> {
-        const result = await this.followModel
-            .findOne({ followingId: followingId, followerId: followerId }).exec();
+    private async checkSubscription(followerId: ObjectId, followingId: ObjectId): Promise<MeFollowed[]> {
+        const result = await this.followModel.findOne({ followingId: followingId, followerId: followerId }).exec();
         return result ? [{ followerId: followerId, followingId: followingId, myFollowing: true }] : [];
     }
 
-    public async memberStatsEditor(
-        input: StatisticModifier,
-        session?: ClientSession,
-    ): Promise<Member> {
+    public async memberStatsEditor(input: StatisticModifier, session?: ClientSession): Promise<Member> {
         const { _id, targetKey, modifier } = input;
 
         return await this.memberModel

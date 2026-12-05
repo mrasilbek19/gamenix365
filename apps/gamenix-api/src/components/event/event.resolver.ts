@@ -6,7 +6,10 @@ import { Event, Events } from '../../libs/dto/event/event';
 import { AllEventsInquiry, EventInput, EventsInquiry, ShopEventsInquiry } from '../../libs/dto/event/event.input';
 import { EventUpdate } from '../../libs/dto/event/event.update';
 import { EventParticipant, EventParticipants } from '../../libs/dto/event-participant/event-participant';
-import { EventParticipantInput, EventParticipantsInquiry } from '../../libs/dto/event-participant/event-participant.input';
+import {
+    EventParticipantInput,
+    EventParticipantsInquiry,
+} from '../../libs/dto/event-participant/event-participant.input';
 import { EventParticipantUpdate } from '../../libs/dto/event-participant/event-participant.update';
 import { MemberType } from '../../libs/enums/member.enum';
 import { shapeIntoMongoObjectId } from '../../libs/config';
@@ -16,15 +19,12 @@ import { AuthMember } from '../auth/decorators/authMember.decorator';
 
 @Resolver()
 export class EventResolver {
-    constructor(private readonly eventService: EventService) { }
+    constructor(private readonly eventService: EventService) {}
 
     @Roles(MemberType.SHOP)
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
-    public async createEvent(
-        @Args('input') input: EventInput,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Event> {
+    public async createEvent(@Args('input') input: EventInput, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
         console.log('Mutation: createEvent');
         return await this.eventService.createEvent(memberId, input);
     }
@@ -55,10 +55,7 @@ export class EventResolver {
     @Roles(MemberType.SHOP)
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
-    public async updateEvent(
-        @Args('input') input: EventUpdate,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Event> {
+    public async updateEvent(@Args('input') input: EventUpdate, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
         console.log('Mutation: updateEvent');
         return await this.eventService.updateEvent(memberId, input);
     }
@@ -66,10 +63,7 @@ export class EventResolver {
     @Roles(MemberType.SHOP)
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
-    public async finishEvent(
-        @Args('eventId') eventId: string,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Event> {
+    public async finishEvent(@Args('eventId') eventId: string, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
         console.log('Mutation: finishEvent');
         return await this.eventService.finishEvent(memberId, shapeIntoMongoObjectId(eventId));
     }
@@ -77,10 +71,7 @@ export class EventResolver {
     @Roles(MemberType.SHOP)
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
-    public async removeEvent(
-        @Args('eventId') eventId: string,
-        @AuthMember('_id') memberId: ObjectId,
-    ): Promise<Event> {
+    public async removeEvent(@Args('eventId') eventId: string, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
         console.log('Mutation: removeEvent');
         return await this.eventService.removeEvent(memberId, shapeIntoMongoObjectId(eventId));
     }

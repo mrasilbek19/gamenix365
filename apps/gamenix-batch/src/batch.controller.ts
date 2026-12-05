@@ -5,9 +5,8 @@ import { BATCH_ROLLBACK, BATCH_TOP_AGENTS, BATCH_TOP_PRODUCTS } from './lib/conf
 
 @Controller()
 export class BatchController {
-
   private logger: Logger = new Logger('BatchController');
-  constructor(private readonly batchService: BatchService) { }
+  constructor(private readonly batchService: BatchService) {}
 
   @Timeout(1000)
   handleTimeout() {
@@ -47,12 +46,10 @@ export class BatchController {
     }
   }
 
-
   // @Interval(1000)
   // handleInterval() {
   //   this.logger.debug('INTERVAL TEST')
   // }
-
 
   @Get()
   getHello(): string {

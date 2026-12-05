@@ -4,7 +4,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
 import { Products, Product } from '../../libs/dto/product/product';
 import { Direction, Message } from '../../libs/enums/common.enum';
-import { ShopProductsInquiry, AllProductsInquiry, OrdinaryInquiry, ProductsInquiry, ProductInput } from '../../libs/dto/product/product.input';
+import {
+    ShopProductsInquiry,
+    AllProductsInquiry,
+    OrdinaryInquiry,
+    ProductsInquiry,
+    ProductInput,
+} from '../../libs/dto/product/product.input';
 import { MemberService } from '../member/member.service';
 import { StatisticModifier, T } from '../../libs/types/common';
 import { ProductStatus } from '../../libs/enums/product.enum';
@@ -24,7 +30,7 @@ export class ProductService {
         private memberService: MemberService,
         private viewService: ViewService,
         private likeService: LikeService,
-    ) { }
+    ) {}
 
     public async createProduct(input: ProductInput): Promise<Product> {
         await this.memberService.assertActiveShop(input.memberId);
@@ -43,20 +49,14 @@ export class ProductService {
         }
     }
 
-    public async getProduct(
-        memberId: ObjectId,
-        productId: ObjectId,
-    ): Promise<Product> {
+    public async getProduct(memberId: ObjectId, productId: ObjectId): Promise<Product> {
         const search: T = {
             _id: productId,
             productStatus: ProductStatus.PROCESS,
             deletedAt: null,
         };
 
-        const targetProduct: Product = await this.productModel
-            .findOne(search)
-            .lean()
-            .exec();
+        const targetProduct: Product = await this.productModel.findOne(search).lean().exec();
 
         if (!targetProduct) {
             throw new InternalServerErrorException(Message.NO_DATA_FOUND);
@@ -90,32 +90,20 @@ export class ProductService {
 
         targetProduct.meLiked = await this.likeService.checkLikeExistence(likeInput);
 
-        targetProduct.memberData = await this.memberService.getMember(
-            null,
-            targetProduct.memberId,
-        );
+        targetProduct.memberData = await this.memberService.getMember(null, targetProduct.memberId);
 
         return targetProduct;
     }
 
-    public async productStatsEditor(
-        input: StatisticModifier,
-    ): Promise<Product> {
+    public async productStatsEditor(input: StatisticModifier): Promise<Product> {
         const { _id, targetKey, modifier } = input;
 
         return await this.productModel
-            .findByIdAndUpdate(
-                _id,
-                { $inc: { [targetKey]: modifier } },
-                { new: true },
-            )
+            .findByIdAndUpdate(_id, { $inc: { [targetKey]: modifier } }, { new: true })
             .exec();
     }
 
-    public async updateProduct(
-        memberId: ObjectId,
-        input: ProductUpdate,
-    ): Promise<Product> {
+    public async updateProduct(memberId: ObjectId, input: ProductUpdate): Promise<Product> {
         await this.memberService.assertActiveShop(memberId);
         let { productStatus, soldAt, deletedAt } = input;
 
@@ -155,10 +143,7 @@ export class ProductService {
         return result;
     }
 
-    public async getProducts(
-        memberId: ObjectId,
-        input: ProductsInquiry,
-    ): Promise<Products> {
+    public async getProducts(memberId: ObjectId, input: ProductsInquiry): Promise<Products> {
         const match: T = {
             currency: 'KRW',
             productStatus: ProductStatus.PROCESS,
@@ -198,15 +183,8 @@ export class ProductService {
         return result[0];
     }
 
-
     private shapeMatchQuery(match: T, input: ProductsInquiry): void {
-        const {
-            memberId,
-            typeList,
-            periodsRange,
-            pricesRange,
-            text,
-        } = input.search;
+        const { memberId, typeList, periodsRange, pricesRange, text } = input.search;
 
         if (memberId) match.memberId = shapeIntoMongoObjectId(memberId);
         if (typeList && typeList.length) match.productType = { $in: typeList };
@@ -224,27 +202,17 @@ export class ProductService {
             };
 
         if (text) match.productName = { $regex: new RegExp(text, 'i') };
-
     }
 
-    public async getFavorites(
-        memberId: ObjectId,
-        input: OrdinaryInquiry,
-    ): Promise<Products> {
+    public async getFavorites(memberId: ObjectId, input: OrdinaryInquiry): Promise<Products> {
         return await this.likeService.getFavoriteProducts(memberId, input);
     }
 
-    public async getVisited(
-        memberId: ObjectId,
-        input: OrdinaryInquiry,
-    ): Promise<Products> {
+    public async getVisited(memberId: ObjectId, input: OrdinaryInquiry): Promise<Products> {
         return await this.viewService.getVisitedProducts(memberId, input);
     }
 
-    public async getShopProducts(
-        memberId: ObjectId,
-        input: ShopProductsInquiry,
-    ): Promise<Products> {
+    public async getShopProducts(memberId: ObjectId, input: ShopProductsInquiry): Promise<Products> {
         await this.memberService.assertActiveShop(memberId);
         const { productStatus } = input.search;
 
@@ -277,8 +245,7 @@ export class ProductService {
             ])
             .exec();
 
-        if (!result.length)
-            throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+        if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
 
         return result[0];
     }
@@ -302,9 +269,7 @@ export class ProductService {
         return result;
     }
 
-    public async getAllProductsByAdmin(
-        input: AllProductsInquiry,
-    ): Promise<Products> {
+    public async getAllProductsByAdmin(input: AllProductsInquiry): Promise<Products> {
         const { productStatus } = input.search;
 
         const match: T = {};
@@ -332,15 +297,12 @@ export class ProductService {
             ])
             .exec();
 
-        if (!result.length)
-            throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+        if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
 
         return result[0];
     }
 
-    public async updateProductByAdmin(
-        input: ProductUpdate,
-    ): Promise<Product> {
+    public async updateProductByAdmin(input: ProductUpdate): Promise<Product> {
         let { productStatus, soldAt, deletedAt } = input;
 
         const search: T = {
@@ -385,5 +347,4 @@ export class ProductService {
 
         return result;
     }
-
 }

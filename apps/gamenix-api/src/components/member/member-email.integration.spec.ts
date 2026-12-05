@@ -15,7 +15,11 @@ describeMongo('Member email MongoDB integration', () => {
     let service: MemberService;
     let sequence = 0;
     const databaseName = `gx_member_test_${randomBytes(8).toString('hex')}`;
-    const credentials = () => ({ memberNick: `player${++sequence}`, memberPhone: `010${sequence}`, memberPassword: 'secret123' });
+    const credentials = () => ({
+        memberNick: `player${++sequence}`,
+        memberPhone: `010${sequence}`,
+        memberPassword: 'secret123',
+    });
 
     beforeAll(async () => {
         connection = await createConnection(testUri, {
@@ -24,20 +28,33 @@ describeMongo('Member email MongoDB integration', () => {
         }).asPromise();
         members = connection.model<Member>('Member', MemberSchema);
         await members.init();
-        service = new MemberService(members, {} as any, {
-            hashPassword: async () => 'test-hash', createToken: async () => 'test-token',
-        } as any, {} as any, {} as any, { deleteMany: () => ({ exec: async () => ({}) }) } as any, {} as any);
+        service = new MemberService(
+            members,
+            {} as any,
+            {
+                hashPassword: async () => 'test-hash',
+                createToken: async () => 'test-token',
+            } as any,
+            {} as any,
+            {} as any,
+            { deleteMany: () => ({ exec: async () => ({}) }) } as any,
+            {} as any,
+        );
     }, 15000);
 
-    beforeEach(async () => { await members.deleteMany({}).exec(); });
+    beforeEach(async () => {
+        await members.deleteMany({}).exec();
+    });
 
     afterAll(async () => {
         if (!connection) return;
         try {
-            if (connection.name !== databaseName || !connection.name.startsWith('gx_member_test_')) throw new Error('Refusing non-test database cleanup');
+            if (connection.name !== databaseName || !connection.name.startsWith('gx_member_test_'))
+                throw new Error('Refusing non-test database cleanup');
             await connection.dropDatabase();
+        } finally {
+            await connection.close();
         }
-        finally { await connection.close(); }
     });
 
     it('allows multiple missing/null emails and defaults verification to false', async () => {
@@ -64,13 +81,17 @@ describeMongo('Member email MongoDB integration', () => {
         const second = await members.create({ ...credentials(), memberEmail: 'second@example.com' });
         // Represents a trusted backend verification write, unavailable through member inputs.
         await members.updateOne({ _id: second._id }, { memberEmailVerified: true }).exec();
-        await expect(service.updateMember(second._id, {
-            _id: second._id, memberEmail: ' FIRST@EXAMPLE.com ',
-        })).rejects.toThrow('Already used member email');
+        await expect(
+            service.updateMember(second._id, {
+                _id: second._id,
+                memberEmail: ' FIRST@EXAMPLE.com ',
+            }),
+        ).rejects.toThrow('Already used member email');
         expect((await service.getMemberEmail(second._id)).memberEmailVerified).toBe(true);
         await service.updateMember(second._id, { _id: second._id, memberEmail: ' NEW@EXAMPLE.com ' });
         expect(await service.getMemberEmail(second._id)).toMatchObject({
-            memberEmail: 'new@example.com', memberEmailVerified: false,
+            memberEmail: 'new@example.com',
+            memberEmailVerified: false,
         });
         expect((await service.getMemberEmail(first._id)).memberEmail).toBe('first@example.com');
     });
@@ -81,10 +102,16 @@ describeMongo('Member email MongoDB integration', () => {
         await service.updateMember(member._id, { _id: member._id, memberDesc: 'New description' });
         expect((await service.getMemberEmail(member._id)).memberEmailVerified).toBe(true);
         await service.updateMemberByAdmin({ _id: member._id, memberEmail: null });
-        expect(await service.getMemberEmail(member._id)).toMatchObject({ memberEmail: null, memberEmailVerified: false });
+        expect(await service.getMemberEmail(member._id)).toMatchObject({
+            memberEmail: null,
+            memberEmailVerified: false,
+        });
 
         const legacy = await members.collection.insertOne({ ...credentials(), memberStatus: MemberStatus.ACTIVE });
-        await service.updateMember(legacy.insertedId as any, { _id: legacy.insertedId as any, memberDesc: 'Legacy update' });
+        await service.updateMember(legacy.insertedId as any, {
+            _id: legacy.insertedId as any,
+            memberDesc: 'Legacy update',
+        });
         expect((await members.findById(legacy.insertedId).lean().exec()).memberDesc).toBe('Legacy update');
         expect((await service.getMemberEmail(legacy.insertedId as any)).memberEmail).toBeUndefined();
     });

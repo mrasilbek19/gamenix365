@@ -1,9 +1,7 @@
-import { ObjectId } from "bson";
+import { ObjectId } from 'bson';
 
-
-export const availableAgentSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews', 'memberRank']
-export const availableMemberSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews']
-
+export const availableAgentSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews', 'memberRank'];
+export const availableMemberSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews'];
 
 export const availableProductSorts = [
     'createdAt',
@@ -15,15 +13,15 @@ export const availableProductSorts = [
 ];
 
 export const availableReviewSorts = ['createdAt', 'reviewRating'];
-export const availableCommentSorts = ['createdAt', 'updatedAt']
+export const availableCommentSorts = ['createdAt', 'updatedAt'];
 export const availableEventSorts = ['createdAt', 'updatedAt', 'eventDate', 'eventStart', 'eventEnd'];
 export const availableNotificationSorts = ['createdAt', 'updatedAt'];
-export const availableBoardArticles = ['createdAt', 'updatedAt', 'articleLikes', 'articleViews']
+export const availableBoardArticles = ['createdAt', 'updatedAt', 'articleLikes', 'articleViews'];
 
 /** IMAGE CONFIGURATION **/
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
-import { T } from "./types/common";
+import { T } from './types/common';
 
 export const validMimeTypes = ['image/png', 'image/jpg', 'image/jpeg'];
 export const getSerialForImage = (filename: string) => {
@@ -31,16 +29,11 @@ export const getSerialForImage = (filename: string) => {
     return uuidv4() + ext;
 };
 
-
 export const shapeIntoMongoObjectId = (target: any) => {
-    return typeof target === "string" ? new ObjectId(target) : target;
+    return typeof target === 'string' ? new ObjectId(target) : target;
 };
 
-
-export const lookupAuthMemberLiked = (
-    memberId: T,
-    targetRefId: string = '$_id',
-) => {
+export const lookupAuthMemberLiked = (memberId: T, targetRefId: string = '$_id') => {
     return {
         $lookup: {
             from: 'likes',
@@ -79,9 +72,7 @@ interface LookupAuthMemberFollowed {
     followingId: string;
 }
 
-export const lookupAuthMemberFollowed = (
-    input: LookupAuthMemberFollowed,
-) => {
+export const lookupAuthMemberFollowed = (input: LookupAuthMemberFollowed) => {
     const { followerId, followingId } = input;
 
     return {
@@ -143,7 +134,6 @@ export const lookupFollowerData = {
         as: 'followerData',
     },
 };
-
 
 export const lookupFavorite = {
     $lookup: {
