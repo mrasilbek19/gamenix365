@@ -87,7 +87,7 @@ export const orderInvoiceHtml = (order: Order, lines: InvoiceLine[]): string => 
 
 	const body = `
 <table style="width:100%;border-collapse:collapse;margin-bottom:24px;font-family:${FONT};">
-	${row(bi('주문번호', 'Order number'), String(order._id))}
+	${row(bi('주문번호', 'Order number'), escapeHtml(order.orderNumber ?? String(order._id)))}
 	${row(bi('주문일자', 'Order date'), formatDate(order.createdAt))}
 	${row(bi('주문 상태', 'Order status'), order.orderStatus)}
 	${row(bi('배송지', 'Delivery address'), order.orderDeliveryType === OrderDeliveryType.PICKUP ? bi('매장 픽업', 'Shop pickup') : escapeHtml(order.orderAddress ?? ''))}

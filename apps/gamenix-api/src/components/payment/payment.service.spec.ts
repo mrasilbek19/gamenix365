@@ -64,6 +64,7 @@ describe('PortOne saved-order payment', () => {
         };
         row = provider = null;
         order.orderStatus = 'PAUSE';
+        delete (order as any).cancelRequestedAt;
         axios = {
             get: jest.fn(async () => {
                 if (!provider) throw { response: { status: 404, data: { type: 'PAYMENT_NOT_FOUND' } } };
@@ -93,7 +94,10 @@ describe('PortOne saved-order payment', () => {
             ),
             updateOne: jest.fn((filter, update) => query(() => ({ modifiedCount: write(filter, update) ? 1 : 0 }))),
         };
-        const orders = { findOne: ({ memberId }) => query(() => (buyer.equals(memberId) ? order : null)) };
+        const orders = {
+            findOne: ({ memberId }) => query(() => (buyer.equals(memberId) ? order : null)),
+            updateOne: () => query(() => ({ matchedCount: 1 })),
+        };
         const items = { find: () => query(() => [{ productId, currency: 'KRW', itemQuantity: 1, itemPrice: 50000 }]) };
         const members = { exists: () => query(() => true) };
         const products = { find: () => query(() => [{ _id: productId, memberId: shop }]) };
@@ -150,7 +154,7 @@ describe('PortOne saved-order payment', () => {
         expect(row.verifiedSuccess).toBe(false);
     });
 
-    it('uses capture evidence for order processing and blocks cancellation after the claim', async () => {
+    it('uses capture evidence for order processing once and requires an order cancellation request to refund', async () => {
         await api.prepareOrderPayment(buyer as any, oid);
         await expect(api.claimOrderProcessing(order as any, {} as any)).rejects.toThrow('Verify your KakaoPay');
         provider = paid();
@@ -158,7 +162,7 @@ describe('PortOne saved-order payment', () => {
         expect(row.verifiedSuccess).toBe(true);
         await api.claimOrderProcessing(order as any, {} as any);
         await expect(api.claimOrderProcessing(order as any, {} as any)).rejects.toThrow('Verify your KakaoPay');
-        await api.cancelOrderPayment(buyer as any, oid);
+        await expect(api.refundManagedOrder(order as any)).rejects.toThrow('Cancellation must be requested');
         expect(axios.post.mock.calls.filter(([url]) => url.endsWith('/cancel'))).toHaveLength(0);
     });
 
@@ -166,13 +170,16 @@ describe('PortOne saved-order payment', () => {
         await api.prepareOrderPayment(buyer as any, oid);
         provider = paid();
         await api.verifyOrderPayment(buyer as any, oid);
-        expect(await api.cancelOrderPayment(buyer as any, oid)).toMatchObject({
+        await api.claimOrderProcessing(order as any, {} as any);
+        (order as any).cancelRequestedAt = new Date();
+        expect(await api.refundManagedOrder(order as any)).toMatchObject({
             status: 'PAID',
             cancellationPending: true,
         });
         await expect(api.claimOrderProcessing(order as any, {} as any)).rejects.toThrow('Verify your KakaoPay');
         provider = { ...provider, status: 'CANCELLED', amount: { total: 50050, paid: 50050, cancelled: 50050 } };
-        expect(await api.cancelOrderPayment(buyer as any, oid)).toMatchObject({
+        (order as any).cancelRequestedAt = new Date();
+        expect(await api.refundManagedOrder(order as any)).toMatchObject({
             status: 'CANCELLED',
             verifiedSuccess: false,
         });

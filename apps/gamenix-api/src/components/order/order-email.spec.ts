@@ -1,9 +1,14 @@
 import { Types } from 'mongoose';
 import { OrderService } from './order.service';
-import { OrderDeliveryType, OrderStatus } from '../../libs/enums/order.enum';
+import { FulfillmentStatus, OrderDeliveryType, OrderStatus } from '../../libs/enums/order.enum';
 import { ProductStatus, ProductType } from '../../libs/enums/product.enum';
 
-const query = (read: () => any) => ({ select: jest.fn().mockReturnThis(), exec: jest.fn(async () => read()) });
+const query = (read: () => any) => ({
+    select: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockReturnThis(),
+    exec: jest.fn(async () => read()),
+});
 
 describe('Petora order invoice hooks and original order behavior', () => {
     const buyerId = new Types.ObjectId();
@@ -44,18 +49,42 @@ describe('Petora order invoice hooks and original order behavior', () => {
             productLeftCount: 10,
         };
         orders = {
-            db: { transaction: jest.fn(async (work) => work(session)) },
-            create: jest.fn(async (input) => ({ ...targetOrder, ...input })),
+            db: {
+                transaction: jest.fn(async (work) => {
+                    const original = { ...targetOrder };
+                    try {
+                        return await work(session);
+                    } catch (error) {
+                        targetOrder = original;
+                        throw error;
+                    }
+                }),
+            },
+            create: jest.fn(async ([input]) => {
+                targetOrder = { ...targetOrder, ...input };
+                return [targetOrder];
+            }),
+            findById: jest.fn(() => query(() => targetOrder)),
             findOne: jest.fn(() => query(() => ({ ...targetOrder }))),
             findOneAndUpdate: jest.fn((search, update) =>
                 query(() => {
-                    targetOrder.orderStatus = update.orderStatus;
+                    targetOrder = {
+                        ...targetOrder,
+                        ...update.$set,
+                        ...(update.orderStatus ? { orderStatus: update.orderStatus } : {}),
+                    };
+                    if (update.$push?.history)
+                        targetOrder.history = [
+                            ...(targetOrder.history ?? []),
+                            ...(update.$push.history.$each ?? [update.$push.history]),
+                        ];
+                    for (const key of Object.keys(update.$unset ?? {})) delete targetOrder[key];
                     return { ...targetOrder };
                 }),
             ),
         };
         items = {
-            create: jest.fn(async (input) => input),
+            insertMany: jest.fn(async (input) => input),
             find: jest.fn(() => query(() => [{ productId, itemQuantity: 2, itemPrice: 20000 }])),
         };
         products = {
@@ -63,6 +92,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
             findOneAndUpdate: jest.fn(() => query(() => product)),
         };
         members = {
+            findOne: jest.fn(() => query(() => ({ _id: buyerId, memberType: 'USER' }))),
             exists: jest.fn(() => query(() => ({ _id: buyerId }))),
             findById: jest.fn(() => query(() => ({ memberEmail: 'buyer@example.test' }))),
         };
@@ -82,7 +112,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
         async (type, category, quantity, fee, total) => {
             product.productType = category;
             email.sendOrderInvoice.mockImplementation(async () => {
-                expect(items.create).toHaveBeenCalledTimes(1);
+                expect(items.insertMany).toHaveBeenCalledTimes(1);
                 return true;
             });
             const result = await service.createOrder(buyerId as any, {
@@ -95,7 +125,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
                 shopId,
                 orderDelivery: fee,
                 orderTotal: total,
-                orderStatus: OrderStatus.PAUSE,
+                orderStatus: OrderStatus.PLACED,
             });
             expect(email.sendOrderInvoice).toHaveBeenCalledWith('buyer@example.test', result, [
                 { name: 'Keyboard', quantity, price: 20000 },
@@ -134,8 +164,9 @@ describe('Petora order invoice hooks and original order behavior', () => {
             orderDelivery: fee,
             orderTotal: price * quantity + fee,
         });
-        expect(items.create).toHaveBeenCalledWith(
-            expect.objectContaining({ currency: 'KRW', itemPrice: price, itemQuantity: quantity }),
+        expect(items.insertMany).toHaveBeenCalledWith(
+            [expect.objectContaining({ currency: 'KRW', itemPrice: price, itemQuantity: quantity })],
+            { session },
         );
         expect(products.findOneAndUpdate).not.toHaveBeenCalled();
         expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
@@ -153,9 +184,12 @@ describe('Petora order invoice hooks and original order behavior', () => {
             ],
         });
         expect(result).toMatchObject({ currency: 'KRW', orderSubtotal: 50000, orderDelivery: 0, orderTotal: 50000 });
-        expect(items.create).toHaveBeenCalledTimes(2);
-        expect(items.create).toHaveBeenCalledWith(
-            expect.objectContaining({ productId: desk._id, currency: 'KRW', itemPrice: 15000, itemQuantity: 2 }),
+        expect(items.insertMany).toHaveBeenCalledTimes(1);
+        expect(items.insertMany).toHaveBeenCalledWith(
+            expect.arrayContaining([
+                expect.objectContaining({ productId: desk._id, currency: 'KRW', itemPrice: 15000, itemQuantity: 2 }),
+            ]),
+            { session },
         );
     });
 
@@ -182,7 +216,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
             }),
         ).rejects.toThrow('approved KRW repricing');
         expect(orders.create).not.toHaveBeenCalled();
-        expect(items.create).not.toHaveBeenCalled();
+        expect(items.insertMany).not.toHaveBeenCalled();
     });
 
     it.each([0.5, -1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('rejects invalid KRW price %s', async (price) => {
@@ -214,7 +248,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
                 orderDeliveryType: OrderDeliveryType.PICKUP,
                 orderItems: [{ productId: productId as any, itemQuantity: 1 }],
             }),
-        ).resolves.toMatchObject({ _id: orderId });
+        ).resolves.toMatchObject({ orderNumber: expect.stringMatching(/^GX-/) });
         expect(email.sendOrderInvoice).not.toHaveBeenCalled();
     });
 
@@ -228,12 +262,12 @@ describe('Petora order invoice hooks and original order behavior', () => {
                 orderDeliveryType: OrderDeliveryType.PICKUP,
                 orderItems: [{ productId: productId as any, itemQuantity: 1 }],
             }),
-        ).resolves.toMatchObject({ _id: orderId });
+        ).resolves.toMatchObject({ orderNumber: expect.stringMatching(/^GX-/) });
         expect(email.sendOrderInvoice).not.toHaveBeenCalled();
     });
 
     it.each(['order', 'items'])('does not send an invoice after %s persistence fails', async (failure) => {
-        (failure === 'order' ? orders.create : items.create).mockRejectedValue(new Error('Order write failed'));
+        (failure === 'order' ? orders.create : items.insertMany).mockRejectedValue(new Error('Order write failed'));
         await expect(
             service.createOrder(buyerId as any, {
                 orderDeliveryType: OrderDeliveryType.PICKUP,
@@ -266,19 +300,21 @@ describe('Petora order invoice hooks and original order behavior', () => {
         expect(memberService.memberStatsEditor).toHaveBeenCalledTimes(1);
         expect(memberService.memberStatsEditor).toHaveBeenCalledWith(
             { _id: buyerId, targetKey: 'memberPoints', modifier: 1 },
-            undefined,
+            session,
         );
     });
 
     it.each(['stock', 'points'])(
-        'does not send a successful-status email after %s failure or a same-status retry of that partial write',
+        'rolls back the legacy status on %s failure and permits a safe retry',
         async (failure) => {
             if (failure === 'stock') products.findOneAndUpdate.mockReturnValue(query(() => null));
             else memberService.memberStatsEditor.mockResolvedValue(null);
             await expect(
                 service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS }),
             ).rejects.toThrow();
-            expect(targetOrder.orderStatus).toBe(OrderStatus.PROCESS); // Existing separate-write behavior is preserved.
+            expect(targetOrder.orderStatus).toBe(OrderStatus.PAUSE);
+            products.findOneAndUpdate.mockReturnValue(query(() => product));
+            memberService.memberStatsEditor.mockResolvedValue({ _id: buyerId });
             await service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS });
             expect(email.sendOrderInvoice).not.toHaveBeenCalled();
         },
@@ -350,6 +386,199 @@ describe('Petora order invoice hooks and original order behavior', () => {
         expect(email.sendOrderInvoice).not.toHaveBeenCalled();
         expect(products.findOneAndUpdate).not.toHaveBeenCalled();
         expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
+    });
+
+    it('combines duplicate quantities and rejects unavailable stock before writing', async () => {
+        const input = {
+            orderDeliveryType: OrderDeliveryType.PICKUP,
+            orderItems: [
+                { productId: productId as any, itemQuantity: 5 },
+                { productId: productId as any, itemQuantity: 6 },
+            ],
+        };
+        await expect(service.createOrder(buyerId as any, input)).rejects.toThrow('Insufficient product stock');
+        expect(orders.create).not.toHaveBeenCalled();
+        input.orderItems[1].itemQuantity = 3;
+        await service.createOrder(buyerId as any, input);
+        expect(items.insertMany).toHaveBeenCalledWith(
+            [expect.objectContaining({ itemName: 'Keyboard', itemQuantity: 8 })],
+            { session },
+        );
+    });
+
+    it('returns the saved checkout on replay and rejects changed requests using the same idempotency key', async () => {
+        const input = {
+            checkoutKey: 'cfed8f9e-eea4-4475-a846-f4c0b9e2c741',
+            orderDeliveryType: OrderDeliveryType.PICKUP,
+            orderItems: [{ productId: productId as any, itemQuantity: 1 }],
+        };
+        orders.findById.mockReturnValueOnce(query(() => null));
+        const first = await service.createOrder(buyerId as any, input);
+        const second = await service.createOrder(buyerId as any, input);
+        expect(second).toEqual(first);
+        expect(orders.create).toHaveBeenCalledTimes(1);
+        expect(email.sendOrderInvoice).toHaveBeenCalledTimes(1);
+        await expect(
+            service.createOrder(buyerId as any, {
+                ...input,
+                orderItems: [{ productId: productId as any, itemQuantity: 2 }],
+            }),
+        ).rejects.toThrow('Checkout changed');
+    });
+
+    it('records the provider timestamp and claims stock and points once on verified capture', async () => {
+        Object.assign(targetOrder, { currency: 'KRW', orderStatus: OrderStatus.PLACED });
+        const paidAt = new Date('2026-12-05T05:00:00Z');
+        const paymentResult = {
+            order: { ...targetOrder },
+            paidAt,
+            verifiedSuccess: true,
+            status: 'PAID',
+            checkoutAvailable: false,
+            cancellationPending: false,
+        };
+        await service.applyPaymentResult(paymentResult);
+        await service.applyPaymentResult(paymentResult);
+        expect(targetOrder.orderStatus).toBe(OrderStatus.CONFIRMED);
+        expect(targetOrder.history).toContainEqual({ type: 'PAYMENT_RECEIVED', at: paidAt });
+        expect(payment.claimOrderProcessing).toHaveBeenCalledTimes(1);
+        expect(memberService.memberStatsEditor).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires seller ownership and saves manual shipment history after valid transitions', async () => {
+        Object.assign(targetOrder, {
+            orderStatus: OrderStatus.CONFIRMED,
+            fulfillmentStatus: FulfillmentStatus.UNFULFILLED,
+            orderDeliveryType: OrderDeliveryType.DELIVERY,
+        });
+        members.findOne.mockReturnValue(query(() => ({ _id: shopId, memberType: 'SHOP' })));
+        orders.findOne.mockImplementation((filter) =>
+            query(() => (String(filter.shopId) === String(shopId) ? { ...targetOrder } : null)),
+        );
+        jest.spyOn(service, 'getOrderDetails').mockImplementation(async () => targetOrder);
+        const update = (status: FulfillmentStatus, shipment = {}) =>
+            service.updateFulfillment(shopId as any, { orderId: String(orderId), status, ...shipment });
+        await expect(update(FulfillmentStatus.SHIPPED)).rejects.toThrow('transition');
+        await update(FulfillmentStatus.PREPARING);
+        await expect(update(FulfillmentStatus.PREPARING)).rejects.toThrow('transition');
+        await update(FulfillmentStatus.PACKED);
+        await expect(update(FulfillmentStatus.SHIPPED)).rejects.toThrow('carrier');
+        await expect(
+            update(FulfillmentStatus.SHIPPED, {
+                carrierName: 'carrier',
+                trackingNumber: '123',
+                trackingUrl: 'javascript:void(0)',
+            }),
+        ).rejects.toThrow('valid carrier');
+        const shipped = await update(FulfillmentStatus.SHIPPED, {
+            carrierName: 'Carrier',
+            trackingNumber: '123',
+            trackingUrl: 'https://example.test/track',
+        });
+        expect(shipped.history[shipped.history.length - 1]).toMatchObject({
+            type: 'SHIPPED',
+            at: shipped.shippedAt,
+            actorId: shopId,
+            actorRole: 'SHOP',
+        });
+        await update(FulfillmentStatus.OUT_FOR_DELIVERY);
+        await update(FulfillmentStatus.DELIVERED);
+        expect(targetOrder.deliveredAt).toBeInstanceOf(Date);
+        members.findOne.mockReturnValue(query(() => ({ _id: new Types.ObjectId(), memberType: 'SHOP' })));
+        await expect(update(FulfillmentStatus.PREPARING)).rejects.toThrow('Order not found');
+        members.findOne.mockReturnValue(query(() => ({ _id: buyerId, memberType: 'USER' })));
+        await expect(update(FulfillmentStatus.PREPARING)).rejects.toThrow('unavailable for this account');
+    });
+
+    it('finishes pickup with a timestamp and rejects a shipment transition', async () => {
+        Object.assign(targetOrder, {
+            orderStatus: OrderStatus.CONFIRMED,
+            fulfillmentStatus: FulfillmentStatus.PREPARING,
+            orderDeliveryType: OrderDeliveryType.PICKUP,
+        });
+        members.findOne.mockReturnValue(query(() => ({ _id: shopId, memberType: 'SHOP' })));
+        jest.spyOn(service, 'getOrderDetails').mockImplementation(async () => targetOrder);
+        const update = (status: FulfillmentStatus) =>
+            service.updateFulfillment(shopId as any, { orderId: String(orderId), status });
+        await expect(update(FulfillmentStatus.SHIPPED)).rejects.toThrow('transition');
+        await update(FulfillmentStatus.READY_FOR_PICKUP);
+        await expect(update(FulfillmentStatus.PICKED_UP)).resolves.toMatchObject({
+            orderStatus: OrderStatus.COMPLETED,
+            fulfillmentStatus: FulfillmentStatus.PICKED_UP,
+            completedAt: expect.any(Date),
+        });
+        expect(products.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('cancels only an owned unpaid order and performs no payment or inventory actions', async () => {
+        Object.assign(targetOrder, {
+            orderStatus: OrderStatus.PLACED,
+            fulfillmentStatus: FulfillmentStatus.UNFULFILLED,
+        });
+        orders.findOne.mockImplementation((filter) =>
+            query(() => (String(filter.memberId) === String(buyerId) ? { ...targetOrder } : null)),
+        );
+        jest.spyOn(service, 'getOrderDetails').mockImplementation(async () => targetOrder);
+        payment.inspectOrderPayment = jest.fn(async () => ({ status: 'NOT_STARTED' }));
+        payment.refundManagedOrder = jest.fn();
+        members.findOne.mockReturnValueOnce(query(() => ({ _id: shopId, memberType: 'SHOP' })));
+        await expect(service.cancelOrder(shopId as any, String(orderId), true)).rejects.toThrow('administrator');
+        members.findOne.mockReturnValueOnce(query(() => ({ _id: shopId, memberType: 'SHOP' })));
+        await expect(service.cancelOrder(shopId as any, String(orderId), false)).rejects.toThrow('Order not found');
+        await expect(service.cancelOrder(buyerId as any, String(orderId), false)).resolves.toMatchObject({
+            orderStatus: OrderStatus.CANCELLED,
+            cancelledAt: expect.any(Date),
+        });
+        await service.cancelOrder(buyerId as any, String(orderId), false);
+        expect(payment.refundManagedOrder).not.toHaveBeenCalled();
+        expect(targetOrder.history).toHaveLength(1);
+        expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
+    });
+
+    it('waits for a full refund before reversing stock and points and recording the administrative cancellation', async () => {
+        const adminId = new Types.ObjectId();
+        Object.assign(targetOrder, {
+            orderStatus: OrderStatus.CONFIRMED,
+            fulfillmentStatus: FulfillmentStatus.PACKED,
+            confirmedEffects: true,
+        });
+        members.findOne.mockReturnValue(query(() => ({ _id: adminId, memberType: 'ADMIN' })));
+        jest.spyOn(service, 'getOrderDetails').mockImplementation(async () => targetOrder);
+        payment.inspectOrderPayment = jest.fn(async () => ({ status: 'PAID', verifiedSuccess: true }));
+        payment.refundManagedOrder = jest
+            .fn()
+            .mockResolvedValueOnce({ status: 'PAID', cancellationPending: true })
+            .mockResolvedValueOnce({ status: 'CANCELLED', cancelledAt: new Date('2026-12-05T05:30:00Z') });
+        const cancel = () => service.cancelOrder(adminId as any, String(orderId), true);
+        await expect(cancel()).resolves.toMatchObject({
+            orderStatus: OrderStatus.CONFIRMED,
+            cancelRequestedAt: expect.any(Date),
+        });
+        expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
+        await expect(cancel()).resolves.toMatchObject({ orderStatus: OrderStatus.CANCELLED });
+        await cancel();
+        expect(memberService.memberStatsEditor).toHaveBeenCalledTimes(1);
+        expect(memberService.memberStatsEditor).toHaveBeenCalledWith(
+            expect.objectContaining({ modifier: -1 }),
+            session,
+        );
+        expect(targetOrder.history).toEqual([
+            { type: 'REFUND_COMPLETED', at: new Date('2026-12-05T05:30:00Z') },
+            expect.objectContaining({ type: 'CANCELLED', actorId: adminId, actorRole: 'ADMIN' }),
+        ]);
+        expect(products.findOneAndUpdate).toHaveBeenCalledWith(
+            expect.anything(),
+            { $inc: { productLeftCount: 2 } },
+            { new: true, session },
+        );
+    });
+
+    it('rejects ordinary cancellation for a shipped order', async () => {
+        Object.assign(targetOrder, {
+            orderStatus: OrderStatus.CONFIRMED,
+            fulfillmentStatus: FulfillmentStatus.SHIPPED,
+        });
+        await expect(service.cancelOrder(buyerId as any, String(orderId), false)).rejects.toThrow('return process');
     });
 
     it('does not email a skipped/invalid transition or an unowned order', async () => {

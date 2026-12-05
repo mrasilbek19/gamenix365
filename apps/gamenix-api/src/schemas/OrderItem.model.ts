@@ -2,6 +2,9 @@ import { Schema } from 'mongoose';
 
 const OrderItemSchema = new Schema(
 	{
+		itemName: { type: String, immutable: true },
+		itemImage: { type: String, immutable: true },
+
 		// No default: missing currency on existing records remains legacy USD.
 		currency: { type: String, enum: ['KRW', 'USD'], required: true, immutable: true },
 

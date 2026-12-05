@@ -3,6 +3,12 @@ import { ObjectId } from 'mongoose';
 
 @ObjectType()
 export class OrderItem {
+    @Field(() => String, { nullable: true })
+    itemName?: string;
+
+    @Field(() => String, { nullable: true })
+    itemImage?: string;
+
     @Field(() => String)
     currency?: string;
 

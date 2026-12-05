@@ -10,6 +10,7 @@ import { AuthModule } from '../auth/auth.module';
 import { MemberModule } from '../member/member.module';
 import { NotificationModule } from '../notification/notification.module';
 import { MailModule } from '../mail/mail.module';
+import { PaymentResolver } from '../payment/payment.resolver';
 import { PaymentModule } from '../payment/payment.module';
 
 @Module({
@@ -29,7 +30,7 @@ import { PaymentModule } from '../payment/payment.module';
     MailModule,
     PaymentModule,
   ],
-  providers: [OrderResolver, OrderService],
+  providers: [OrderResolver, OrderService, PaymentResolver],
   exports: [OrderService],
 })
 export class OrderModule {}

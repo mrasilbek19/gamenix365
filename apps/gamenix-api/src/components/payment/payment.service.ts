@@ -7,7 +7,7 @@ import {
     ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model, ObjectId, Types } from 'mongoose';
+import { ClientSession, Model, ObjectId, PipelineStage, Types } from 'mongoose';
 import { randomUUID } from 'crypto';
 import { Order } from '../../libs/dto/order/order';
 import { OrderItem } from '../../libs/dto/order-item/order-item';
@@ -38,26 +38,32 @@ export class PaymentService {
 
     public async getPayableOrder(memberId: ObjectId, orderId: string): Promise<Order> {
         const order = await this.getOwnedOrder(memberId, orderId);
-        if (order.orderStatus !== OrderStatus.PAUSE)
+        if (!this.isAwaitingPayment(order))
             throw new ConflictException('Only a saved awaiting-confirmation order can start payment');
         await this.requireActiveMembers(order);
         order.orderItems = await this.assertOrderAmounts(order);
-        const legacy = await this.paymentModel.db
-            .collection('payments')
-            .findOne({ orderId: { $in: [order._id, String(order._id)] } }, { projection: { _id: 1 } });
+        const legacy = await this.findHistoricalPayment(order);
         if (legacy) throw new ConflictException('This order has historical payment records; manual review is required');
         return order;
     }
 
     public async getOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
         const order = await this.getOwnedOrder(memberId, orderId);
-        return this.paymentStatus(order, await this.findPayment(order));
+        return this.inspectOrderPayment(order);
     }
 
     public async prepareOrderPayment(memberId: ObjectId, orderId: string): Promise<PaymentCheckout> {
         this.portone.requireConfiguration();
         const order = await this.getPayableOrder(memberId, orderId);
         await this.requireUniqueIndexes();
+
+        const access = await this.orderModel
+            .updateOne(
+                { _id: order._id, orderStatus: order.orderStatus, cancelRequestedAt: { $exists: false } },
+                { $set: { paymentOpenedAt: new Date() } },
+            )
+            .exec();
+        if (!access.matchedCount) throw new ConflictException('Check your saved payment status.');
         const paymentId = this.paymentId(order);
         let attempt: PaymentRecord;
         try {
@@ -110,28 +116,26 @@ export class PaymentService {
     public async verifyOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
         const order = await this.getOwnedOrder(memberId, orderId);
         const attempt = await this.findPayment(order);
-        if (!attempt || !this.isCurrentAttempt(order, attempt)) return this.paymentStatus(order, attempt);
+        if (!attempt) return this.inspectOrderPayment(order);
+        if (!this.isCurrentAttempt(order, attempt)) return this.paymentStatus(order, attempt);
         this.requireCurrentAttempt(order, attempt);
         return this.syncPayment(order, attempt, await this.portone.getPayment(attempt.paymentId));
     }
 
-    public async cancelOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
-        const order = await this.getOwnedOrder(memberId, orderId);
-        if (order.orderStatus !== OrderStatus.PAUSE)
-            throw new ConflictException('Payment can only be cancelled before order processing.');
-        await this.requireActiveMembers(order);
+    public async refundManagedOrder(order: Order): Promise<OrderPayment> {
+        if (!order.cancelRequestedAt) throw new ConflictException('Cancellation must be requested first.');
         const attempt = await this.findPayment(order);
         this.requireCurrentAttempt(order, attempt);
-        if (attempt.cancellationRequestedAt || attempt.status === PaymentStatus.CANCELLED) {
-            return this.verifyOrderPayment(memberId, orderId);
-        }
+        if (attempt.status === PaymentStatus.CANCELLED) return this.paymentStatus(order, attempt);
+        if (attempt.cancellationRequestedAt)
+            return this.syncPayment(order, attempt, await this.portone.getPayment(attempt.paymentId));
         const providerPayment = await this.portone.getPayment(attempt.paymentId);
         const verified = await this.syncPayment(order, attempt, providerPayment);
         if (providerPayment?.status !== 'PAID' || !verified.verifiedSuccess) {
             return verified;
         }
         const fresh = await this.findPayment(order);
-        if (!this.canStartProcessing(order, fresh)) return this.paymentStatus(order, fresh);
+        if (!this.hasVerifiedCapture(fresh)) return this.paymentStatus(order, fresh);
         const claimed = await this.paymentModel
             .findOneAndUpdate(
                 {
@@ -139,7 +143,6 @@ export class PaymentService {
                     paymentId: attempt.paymentId,
                     status: PaymentStatus.PAID,
                     cancellationRequestedAt: { $exists: false },
-                    processingStartedAt: { $exists: false },
                     __v: fresh.__v ?? 0,
                 },
                 { $set: { cancellationRequestedAt: new Date() }, $inc: { __v: 1 } },
@@ -147,9 +150,9 @@ export class PaymentService {
             )
             .lean()
             .exec();
-        if (!claimed) return this.getOrderPayment(memberId, orderId);
-        await this.portone.cancelPayment(claimed.paymentId, claimed.totalAmount, 'Customer requested cancellation');
-        return this.verifyOrderPayment(memberId, orderId);
+        if (!claimed) return this.inspectOrderPayment(order);
+        await this.portone.cancelPayment(claimed.paymentId, claimed.totalAmount, 'Order cancellation');
+        return this.syncPayment(order, claimed, await this.portone.getPayment(claimed.paymentId));
     }
 
     private async syncPayment(
@@ -176,7 +179,14 @@ export class PaymentService {
                 paymentMethod: this.portone.toPaymentMethod(payment),
             };
         } else if (payment.status === 'CANCELLED' && payment.amount?.cancelled === attempt.totalAmount) {
-            data = { status: PaymentStatus.CANCELLED, verifiedSuccess: false, cancelledAt: new Date() };
+            data = {
+                status: PaymentStatus.CANCELLED,
+                verifiedSuccess: false,
+                cancelledAt:
+                    payment.cancelledAt && Number.isFinite(Date.parse(payment.cancelledAt))
+                        ? new Date(payment.cancelledAt)
+                        : new Date(),
+            };
         } else if (payment.status === 'FAILED' && !attempt.transactionId) {
             data.status = PaymentStatus.FAILED;
         }
@@ -393,16 +403,142 @@ export class PaymentService {
         const current = this.isCurrentAttempt(order, attempt);
         return {
             order,
+            paidAt: current ? attempt.paidAt : undefined,
+            cancelledAt: current ? attempt.cancelledAt : undefined,
+            paymentReference: attempt?.paymentId,
+            paymentMethod: current ? attempt.paymentMethod : undefined,
             status: attempt ? (current ? attempt.status : 'REVIEW_REQUIRED') : 'NOT_STARTED',
             verifiedSuccess: current && this.hasVerifiedCapture(attempt),
             cancellationPending:
                 current && Boolean(attempt.cancellationRequestedAt && attempt.status !== PaymentStatus.CANCELLED),
             checkoutAvailable:
                 this.portone.configured &&
-                order.orderStatus === OrderStatus.PAUSE &&
+                this.isAwaitingPayment(order) &&
                 requiresKakaoPayPayment(order) &&
                 (!attempt || (current && this.canOpenCheckout(attempt))),
         };
+    }
+
+    private isAwaitingPayment(order: Order): boolean {
+        return !order.cancelRequestedAt && [OrderStatus.PLACED, OrderStatus.PAUSE].includes(order.orderStatus);
+    }
+
+    private findHistoricalPayment(order: Order) {
+        return this.paymentModel.db
+            .collection('payments')
+            .findOne({ orderId: { $in: [order._id, String(order._id)] } }, { projection: { paymentId: 1 } });
+    }
+
+    public async inspectOrderPayment(order: Order): Promise<OrderPayment> {
+        const attempt = await this.findPayment(order);
+        const historical = !attempt && !order.checkoutFingerprint && (await this.findHistoricalPayment(order));
+        const status = this.paymentStatus(order, attempt);
+        if (!historical) return status;
+        return {
+            ...status,
+            status: 'REVIEW_REQUIRED',
+            checkoutAvailable: false,
+            paymentReference: typeof historical.paymentId === 'string' ? historical.paymentId : undefined,
+        };
+    }
+
+    public orderPaymentFilter(status?: PaymentStatus, awaiting = false, cancelled = false): PipelineStage[] {
+        if (!status && !awaiting && !cancelled) return [];
+        const candidate = {
+            currency: 'KRW',
+            orderTotal: { $gt: 0 },
+            orderStatus: { $in: [OrderStatus.PLACED, OrderStatus.PAUSE] },
+        };
+        const unpaid = {
+            ...candidate,
+            $or: [{ 'payment.0': { $exists: false } }, { 'payment.status': PaymentStatus.READY }],
+        };
+        const match = awaiting
+            ? {
+                  ...candidate,
+                  $or: [
+                      { 'payment.0': { $exists: false } },
+                      { 'payment.status': { $in: [PaymentStatus.READY, PaymentStatus.PENDING, PaymentStatus.FAILED] } },
+                  ],
+              }
+            : status === PaymentStatus.UNPAID
+              ? unpaid
+              : { 'payment.status': status === PaymentStatus.REFUNDED ? PaymentStatus.CANCELLED : status };
+        return [
+            {
+                $lookup: {
+                    from: 'kakaoPayPayments',
+                    localField: '_id',
+                    foreignField: 'orderId',
+                    as: 'payment',
+                    let: {
+                        buyer: '$memberId',
+                        shop: '$shopId',
+                        total: '$orderTotal',
+                        currency: '$currency',
+                        orderId: '$_id',
+                    },
+                    pipeline: [
+                        {
+                            $match: {
+                                provider: 'PORTONE',
+                                $expr: {
+                                    $and: [
+                                        { $eq: ['$memberId', '$$buyer'] },
+                                        { $eq: ['$shopId', '$$shop'] },
+                                        { $eq: ['$totalAmount', '$$total'] },
+                                        { $eq: ['$currency', '$$currency'] },
+                                        {
+                                            $eq: [
+                                                '$paymentId',
+                                                { $concat: ['gamenix-portone-v2-', { $toString: '$$orderId' }] },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        { $project: { status: 1 } },
+                    ],
+                },
+            },
+            ...(awaiting || status === PaymentStatus.UNPAID
+                ? [
+                      {
+                          $lookup: {
+                              from: 'payments',
+                              let: { orderId: '$_id' },
+                              as: 'historicalPayment',
+                              pipeline: [
+                                  {
+                                      $match: {
+                                          $expr: { $in: ['$orderId', ['$$orderId', { $toString: '$$orderId' }]] },
+                                      },
+                                  },
+                                  { $limit: 1 },
+                                  { $project: { _id: 1 } },
+                              ],
+                          },
+                      } as PipelineStage,
+                      { $match: { 'historicalPayment.0': { $exists: false } } },
+                      { $unset: 'historicalPayment' },
+                  ]
+                : []),
+            ...(status || awaiting ? [{ $match: match }] : []),
+            ...(cancelled
+                ? [
+                      {
+                          $match: {
+                              $or: [
+                                  { orderStatus: OrderStatus.CANCELLED },
+                                  { orderStatus: OrderStatus.PAUSE, 'payment.status': PaymentStatus.CANCELLED },
+                              ],
+                          },
+                      },
+                  ]
+                : []),
+            { $unset: 'payment' },
+        ];
     }
 
     public async requireUniqueIndexes(): Promise<void> {

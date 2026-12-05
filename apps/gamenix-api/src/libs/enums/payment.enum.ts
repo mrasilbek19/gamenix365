@@ -13,9 +13,13 @@ registerEnumType(PaymentMethod, { name: 'PaymentMethod' });
 
 // Local verification state, separate from OrderStatus. Existing record values are retained.
 export enum PaymentStatus {
+	UNPAID = 'UNPAID',
+	REFUNDED = 'REFUNDED',
 	READY = 'READY',
 	PENDING = 'PENDING',
 	PAID = 'PAID',
 	FAILED = 'FAILED',
 	CANCELLED = 'CANCELLED',
 }
+
+registerEnumType(PaymentStatus, { name: 'PaymentStatus' });

@@ -1,4 +1,5 @@
 import { Field, ObjectType } from '@nestjs/graphql';
+import { PaymentMethod } from '../../enums/payment.enum';
 import { Order } from '../order/order';
 
 @ObjectType()
@@ -14,6 +15,10 @@ export class PaymentCheckout {
 @ObjectType()
 export class OrderPayment {
     @Field(() => Order) order: Order;
+    paidAt?: Date;
+    cancelledAt?: Date;
+    paymentReference?: string;
+    paymentMethod?: PaymentMethod;
     @Field(() => String) status: string;
     @Field(() => Boolean) verifiedSuccess: boolean;
     @Field(() => Boolean) cancellationPending: boolean;
