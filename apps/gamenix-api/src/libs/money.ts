@@ -4,8 +4,8 @@ import { OrderDeliveryType } from './enums/order.enum';
 export const shippingPolicy = {
 	currency: 'KRW',
 	freeDeliveryThreshold: 50000,
-	standardDeliveryFee: 50,
-	furnitureDeliveryFee: 70,
+	standardDeliveryFee: 30000,
+	furnitureDeliveryFee: 50000,
 };
 
 export function assertKrwAmount(amount: number): void {

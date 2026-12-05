@@ -74,9 +74,9 @@ describe('Petora order invoice hooks and original order behavior', () => {
 
     it.each([
         [OrderDeliveryType.PICKUP, ProductType.KEYBOARD, 2, 0, 40000],
-        [OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 2, 50, 40050],
+        [OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 2, 30000, 70000],
         [OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 3, 0, 60000],
-        [OrderDeliveryType.DELIVERY, ProductType.CHAIR, 2, 70, 40070],
+        [OrderDeliveryType.DELIVERY, ProductType.CHAIR, 2, 50000, 90000],
     ])(
         'preserves %s/%s shipping and totals, then emails the buyer an invoice',
         async (type, category, quantity, fee, total) => {
@@ -106,12 +106,12 @@ describe('Petora order invoice hooks and original order behavior', () => {
     );
 
     it.each([
-        [49999, 1, OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 50],
+        [49999, 1, OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 30000],
         [50000, 1, OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 0],
         [75000, 1, OrderDeliveryType.DELIVERY, ProductType.CHAIR, 0],
-        [49999, 1, OrderDeliveryType.DELIVERY, ProductType.DESK, 70],
+        [49999, 1, OrderDeliveryType.DELIVERY, ProductType.DESK, 50000],
         [50000, 1, OrderDeliveryType.DELIVERY, ProductType.DESK, 0],
-        [24999, 2, OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 50],
+        [24999, 2, OrderDeliveryType.DELIVERY, ProductType.KEYBOARD, 30000],
         [25000, 2, OrderDeliveryType.DELIVERY, ProductType.CHAIR, 0],
         [49999, 1, OrderDeliveryType.PICKUP, ProductType.CHAIR, 0],
     ])('calculates native KRW %i × %i %s/%s with shipping %i', async (price, quantity, type, category, fee) => {
@@ -157,6 +157,20 @@ describe('Petora order invoice hooks and original order behavior', () => {
         expect(items.create).toHaveBeenCalledWith(
             expect.objectContaining({ productId: desk._id, currency: 'KRW', itemPrice: 15000, itemQuantity: 2 }),
         );
+    });
+
+    it('charges the furniture fee once for mixed orders below the free-delivery threshold', async () => {
+        const desk = { ...product, _id: new Types.ObjectId(), productPrice: 12000, productType: ProductType.DESK };
+        products.find.mockReturnValue(query(() => [product, desk]));
+        const result = await service.createOrder(buyerId as any, {
+            orderDeliveryType: OrderDeliveryType.DELIVERY,
+            orderAddress: 'Seoul',
+            orderItems: [
+                { productId: productId as any, itemQuantity: 1 },
+                { productId: desk._id as any, itemQuantity: 2 },
+            ],
+        });
+        expect(result).toMatchObject({ orderSubtotal: 44000, orderDelivery: 50000, orderTotal: 94000 });
     });
 
     it.each([undefined, 'USD'])('rejects legacy currency %s without writing an order', async (currency) => {
