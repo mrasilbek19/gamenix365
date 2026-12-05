@@ -1,5 +1,9 @@
 # Completed tasks and evidence ledger
 
+## Order System 2.0 — 2026-12-05
+
+Implemented distinct order, payment and fulfillment states with backward-compatible history. Added transaction-backed order creation and verified capture effects, checkout replay protection, customer tracking, SHOP and ADMIN queues, order cancellation and verified refunds, and notifications linked to order details. New delivery fees are ₩30,000 standard or ₩50,000 for furniture below ₩50,000, with free pickup and free delivery from ₩50,000. The existing PortOne transport and historical records are preserved. See [Order System 2.0](ORDER_SYSTEM_2.md) for behavior, changed files, verification and sandbox activation.
+
 ## Nestar formatting pass — 2026-12-05
 
 Matched the original Nestar backend and frontend formatting while retaining source, import, selector and declaration order. Formatted 103 existing backend files and 113 existing frontend files. Removed four redundant comments and preserved literal SCSS color spelling and rendered JSX whitespace. VS Code uses workspace Prettier settings. Dependencies, lockfiles and environment files were untouched.
