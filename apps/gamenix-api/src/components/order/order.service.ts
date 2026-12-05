@@ -1,7 +1,7 @@
 import { assertKrwAmount, deliveryFee } from '../../libs/money';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, ObjectId, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, ObjectId, Types } from 'mongoose';
 import { Order } from '../../libs/dto/order/order';
 import { OrderInput, OrdersInquiry } from '../../libs/dto/order/order.input';
 import { OrderUpdate } from '../../libs/dto/order/order.update';
@@ -15,6 +15,7 @@ import { shapeIntoMongoObjectId } from '../../libs/config';
 import { MemberService } from '../member/member.service';
 import { NotificationService } from '../notification/notification.service';
 import { MailService } from '../mail/mail.service';
+import { PaymentService, requiresKakaoPayPayment } from '../payment/payment.service';
 import { NotificationGroup, NotificationType } from '../../libs/enums/notification.enum';
 
 @Injectable()
@@ -30,6 +31,7 @@ export class OrderService {
         private readonly memberModel: Model<Member>,
         private readonly memberService: MemberService,
         private readonly mailService: MailService,
+        private readonly paymentService: PaymentService,
         @Optional() private readonly notificationService?: NotificationService,
     ) { }
 
@@ -170,7 +172,13 @@ export class OrderService {
             ])
             .exec();
 
-        return result.map((order) => ({ ...order, orderItems: order.orderItems?.map((item) => ({ ...item, currency: item.currency ?? order.currency ?? 'USD' })) }));
+        const confirmable = await this.paymentService.getConfirmableKakaoPayOrderIds(result);
+        return result.map((order) => ({
+            ...order,
+            canConfirmOrder: order.orderStatus === OrderStatus.PAUSE &&
+                (!requiresKakaoPayPayment(order) || confirmable.has(String(order._id))),
+            orderItems: order.orderItems?.map((item) => ({ ...item, currency: item.currency ?? order.currency ?? 'USD' })),
+        }));
     }
 
     public async updateOrder(
@@ -215,62 +223,56 @@ export class OrderService {
             if (!shop) throw new ForbiddenException('An active shop is required');
         }
 
-        // Claim the transition before changing stock or points, so it cannot run twice.
-        const result: Order = await this.orderModel
-            .findOneAndUpdate(
-                { memberId: memberId, _id: orderId, orderStatus: targetOrder.orderStatus },
-                { orderStatus: orderStatus },
-                { new: true },
-            )
-            .exec();
-        if (!result) throw new ConflictException('Order status changed; retry the request');
-
-        // Finishing an order only changes its status.
-        if (orderStatus === OrderStatus.FINISHED) {
-            await this.notificationService?.createNotification({
-                notificationType: NotificationType.ORDER_STATUS_CHANGED, notificationGroup: NotificationGroup.ORDER,
-                notificationTitle: 'Order status changed', notificationDesc: `The customer changed the order status to ${orderStatus}.`,
-                authorId: new Types.ObjectId(String(memberId)), receiverId: new Types.ObjectId(String(targetOrder.shopId)), orderId,
-            });
-            return result;
-        }
-
-        // Processing an order deducts stock and gives the buyer one point.
-        const orderItems: OrderItem[] = await this.orderItemModel
-            .find({ orderId: orderId })
-            .exec();
-        if (!orderItems.length) throw new ConflictException('Order contains no items');
-
-        for (const item of orderItems) {
-            const product: Product = await this.productModel
-                .findOneAndUpdate(
-                    {
-                        _id: item.productId,
-                        memberId: targetOrder.shopId,
-                        productStatus: ProductStatus.PROCESS,
-                        deletedAt: null,
-                        productLeftCount: { $gte: item.itemQuantity },
-                    },
-                    { $inc: { productLeftCount: -item.itemQuantity } },
-                    { new: true },
-                )
-                .exec();
-            if (!product) throw new ConflictException('Product unavailable or insufficient stock');
-        }
-
-        const updatedMember: Member = await this.memberService.memberStatsEditor({
-            _id: memberId,
-            targetKey: 'memberPoints',
-            modifier: 1,
-        });
-        if (!updatedMember) throw new ForbiddenException('An active member is required');
+        const requiresPayment = orderStatus === OrderStatus.PROCESS && requiresKakaoPayPayment(targetOrder);
+        const result = requiresPayment
+            ? await this.orderModel.db.transaction(async (session) => {
+                await this.paymentService.claimOrderProcessing(targetOrder, session);
+                return this.applyStatusChange(targetOrder, orderStatus, session);
+            })
+            : await this.applyStatusChange(targetOrder, orderStatus);
 
         await this.notificationService?.createNotification({
             notificationType: NotificationType.ORDER_STATUS_CHANGED, notificationGroup: NotificationGroup.ORDER,
             notificationTitle: 'Order status changed', notificationDesc: `The customer changed the order status to ${orderStatus}.`,
             authorId: new Types.ObjectId(String(memberId)), receiverId: new Types.ObjectId(String(targetOrder.shopId)), orderId,
         });
+        return result;
+    }
 
+    private async applyStatusChange(order: Order, orderStatus: OrderStatus, session?: ClientSession): Promise<Order> {
+        // The current status is part of the write so competing confirmations cannot apply effects twice.
+        const result = await this.orderModel.findOneAndUpdate(
+            { _id: order._id, memberId: order.memberId, orderStatus: order.orderStatus },
+            { orderStatus },
+            { new: true, session },
+        ).exec();
+        if (!result) throw new ConflictException('Order status changed; retry the request');
+        if (orderStatus === OrderStatus.FINISHED) return result;
+
+        const orderItems = await this.orderItemModel.find({ orderId: order._id }, null, { session }).exec();
+        if (!orderItems.length) throw new ConflictException('Order contains no items');
+
+        for (const item of orderItems) {
+            const product = await this.productModel.findOneAndUpdate(
+                {
+                    _id: item.productId,
+                    memberId: order.shopId,
+                    productStatus: ProductStatus.PROCESS,
+                    deletedAt: null,
+                    productLeftCount: { $gte: item.itemQuantity },
+                },
+                { $inc: { productLeftCount: -item.itemQuantity } },
+                { new: true, session },
+            ).exec();
+            if (!product) throw new ConflictException('Product unavailable or insufficient stock');
+        }
+
+        const updatedMember = await this.memberService.memberStatsEditor({
+            _id: order.memberId,
+            targetKey: 'memberPoints',
+            modifier: 1,
+        }, session);
+        if (!updatedMember) throw new ForbiddenException('An active member is required');
         return result;
     }
 }

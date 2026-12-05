@@ -42,6 +42,10 @@ export class Order {
     @Field(() => Date)
     updatedAt: Date;
 
+    /** Available in the buyer order list. */
+    @Field(() => Boolean, { nullable: true })
+    canConfirmOrder?: boolean;
+
     /** From aggregation **/
     @Field(() => [OrderItem], { nullable: true })
     orderItems?: OrderItem[];

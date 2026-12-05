@@ -3,26 +3,33 @@ import {
     ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, ObjectId, Types } from 'mongoose';
+import { ClientSession, Model, ObjectId, Types } from 'mongoose';
+import { randomUUID } from 'crypto';
 import { Order } from '../../libs/dto/order/order';
 import { OrderItem } from '../../libs/dto/order-item/order-item';
 import { Product } from '../../libs/dto/product/product';
 import { Member } from '../../libs/dto/member/member';
-import { KakaoPayPaymentStatus } from '../../libs/dto/payment/kakao-checkout';
-import { KakaoPayPaymentRecord } from '../../libs/schemas/KakaoPayPayment.model';
+import { OrderPayment, PaymentCheckout } from '../../libs/dto/payment/payment';
+import { PortonePayment, PortoneService } from './portone.service';
+import { PaymentRecord } from '../../libs/schemas/Payment.model';
 import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { OrderStatus } from '../../libs/enums/order.enum';
 import { PaymentStatus } from '../../libs/enums/payment.enum';
+
+export function requiresKakaoPayPayment(order: Order): boolean {
+    return order.currency === 'KRW' && order.orderTotal !== 0;
+}
 
 /** Shared saved-order validation and owner-only payment projection. Provider calls stay in the direct service. */
 @Injectable()
 export class PaymentService {
     constructor(
-        @InjectModel('KakaoPayPayment') private readonly paymentModel: Model<KakaoPayPaymentRecord>,
+        @InjectModel('Payment') private readonly paymentModel: Model<PaymentRecord>,
         @InjectModel('Order') private readonly orderModel: Model<Order>,
         @InjectModel('OrderItem') private readonly orderItemModel: Model<OrderItem>,
         @InjectModel('Member') private readonly memberModel: Model<Member>,
         @InjectModel('Product') private readonly productModel: Model<Product>,
+        private readonly portone: PortoneService,
     ) {}
 
     public async getPayableOrder(memberId: ObjectId, orderId: string): Promise<Order> {
@@ -37,11 +44,158 @@ export class PaymentService {
         return order;
     }
 
-    public async getKakaoPayPaymentStatus(memberId: ObjectId, orderId: string): Promise<KakaoPayPaymentStatus> {
+    public async getOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
         const order = await this.getOwnedOrder(memberId, orderId);
-        const result = await this.findPayment(order);
-        if (result) this.assertAttempt(result, order);
-        return this.paymentStatus(order, result);
+        return this.paymentStatus(order, await this.findPayment(order));
+    }
+
+    public async prepareOrderPayment(memberId: ObjectId, orderId: string): Promise<PaymentCheckout> {
+        this.portone.requireConfiguration();
+        const order = await this.getPayableOrder(memberId, orderId);
+        await this.requireUniqueIndexes();
+        const paymentId = this.paymentId(order);
+        let attempt: PaymentRecord;
+        try {
+            attempt = await this.paymentModel.findOneAndUpdate(
+                { orderId: order._id },
+                { $setOnInsert: {
+                    provider: 'PORTONE', orderId: order._id, memberId: order.memberId, shopId: order.shopId,
+                    paymentId, totalAmount: order.orderTotal, currency: 'KRW', orderName: 'Gamenix365 order',
+                    storeId: this.portone.storeId, channelKey: this.portone.channelKey, customData: randomUUID(),
+                    status: PaymentStatus.READY, verifiedSuccess: false,
+                } },
+                { upsert: true, new: true, runValidators: true },
+            ).lean().exec();
+        } catch (error) {
+            if (error.code !== 11000) throw error;
+            attempt = await this.findPayment(order);
+        }
+        this.requireCurrentAttempt(order, attempt);
+        if (!this.canOpenCheckout(attempt)) throw new ConflictException('Check your saved payment status.');
+        const existing = await this.portone.getPayment(attempt.paymentId);
+        if (existing && !['READY', 'FAILED'].includes(existing.status)) {
+            await this.syncPayment(order, attempt, existing);
+            throw new ConflictException('Check your saved payment status.');
+        }
+        await this.portone.preRegister(attempt.paymentId, attempt.totalAmount);
+        return {
+            paymentId: attempt.paymentId, totalAmount: attempt.totalAmount, orderName: attempt.orderName,
+            storeId: attempt.storeId, channelKey: attempt.channelKey, checkoutToken: attempt.customData,
+        };
+    }
+
+    public async verifyOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
+        const order = await this.getOwnedOrder(memberId, orderId);
+        const attempt = await this.findPayment(order);
+        if (!attempt || !this.isCurrentAttempt(order, attempt)) return this.paymentStatus(order, attempt);
+        this.requireCurrentAttempt(order, attempt);
+        return this.syncPayment(order, attempt, await this.portone.getPayment(attempt.paymentId));
+    }
+
+    public async cancelOrderPayment(memberId: ObjectId, orderId: string): Promise<OrderPayment> {
+        const order = await this.getOwnedOrder(memberId, orderId);
+        if (order.orderStatus !== OrderStatus.PAUSE) throw new ConflictException('Payment can only be cancelled before order processing.');
+        await this.requireActiveMembers(order);
+        const attempt = await this.findPayment(order);
+        this.requireCurrentAttempt(order, attempt);
+        if (attempt.cancellationRequestedAt || attempt.status === PaymentStatus.CANCELLED) {
+            return this.verifyOrderPayment(memberId, orderId);
+        }
+        const providerPayment = await this.portone.getPayment(attempt.paymentId);
+        const verified = await this.syncPayment(order, attempt, providerPayment);
+        if (providerPayment?.status !== 'PAID' || !verified.verifiedSuccess) {
+            return verified;
+        }
+        const fresh = await this.findPayment(order);
+        if (!this.canStartProcessing(order, fresh)) return this.paymentStatus(order, fresh);
+        const claimed = await this.paymentModel.findOneAndUpdate(
+            {
+                orderId: order._id, paymentId: attempt.paymentId, status: PaymentStatus.PAID,
+                cancellationRequestedAt: { $exists: false }, processingStartedAt: { $exists: false }, __v: fresh.__v ?? 0,
+            },
+            { $set: { cancellationRequestedAt: new Date() }, $inc: { __v: 1 } },
+            { new: true },
+        ).lean().exec();
+        if (!claimed) return this.getOrderPayment(memberId, orderId);
+        await this.portone.cancelPayment(claimed.paymentId, claimed.totalAmount, 'Customer requested cancellation');
+        return this.verifyOrderPayment(memberId, orderId);
+    }
+
+    private async syncPayment(order: Order, attempt: PaymentRecord, payment: PortonePayment | null): Promise<OrderPayment> {
+        if (!payment || attempt.status === PaymentStatus.CANCELLED) return this.paymentStatus(order, attempt);
+        if (payment.status === 'READY' && !attempt.transactionId) return this.paymentStatus(order, attempt);
+        let data: Partial<PaymentRecord> = { status: PaymentStatus.PENDING, verifiedSuccess: false };
+        if (payment.status === 'PAID' || payment.status === 'CANCELLED' || payment.status === 'PARTIAL_CANCELLED') {
+            this.assertProviderPayment(attempt, payment);
+        }
+        if (payment.status === 'PAID') {
+            this.portone.verifyPaid(payment, attempt.totalAmount);
+            if (attempt.transactionId && attempt.transactionId !== payment.transactionId) {
+                throw new ConflictException('The payment could not be verified for this order.');
+            }
+            data = {
+                status: PaymentStatus.PAID, verifiedSuccess: true, paidAt: new Date(payment.paidAt),
+                transactionId: payment.transactionId, paymentMethod: this.portone.toPaymentMethod(payment),
+            };
+        } else if (payment.status === 'CANCELLED' && payment.amount?.cancelled === attempt.totalAmount) {
+            data = { status: PaymentStatus.CANCELLED, verifiedSuccess: false, cancelledAt: new Date() };
+        } else if (payment.status === 'FAILED' && !attempt.transactionId) {
+            data.status = PaymentStatus.FAILED;
+        }
+        const saved = await this.paymentModel.findOneAndUpdate(
+            { orderId: attempt.orderId, paymentId: attempt.paymentId, __v: attempt.__v ?? 0 },
+            { $set: data, $inc: { __v: 1 } },
+            { new: true, runValidators: true },
+        ).lean().exec();
+        return this.paymentStatus(order, saved ?? await this.findPayment(order));
+    }
+
+    private assertProviderPayment(attempt: PaymentRecord, payment: PortonePayment): void {
+        let checkoutToken: unknown;
+        try { checkoutToken = JSON.parse(payment.customData ?? '{}')?.checkoutToken; } catch {}
+        if (payment.id !== attempt.paymentId || payment.storeId !== attempt.storeId ||
+            payment.channel?.key !== attempt.channelKey || payment.channel?.type !== 'TEST' ||
+            payment.channel?.pgProvider !== 'KAKAOPAY' || payment.currency !== 'KRW' ||
+            payment.amount?.total !== attempt.totalAmount || checkoutToken !== attempt.customData) {
+            throw new ConflictException('The payment could not be verified for this order.');
+        }
+    }
+
+    public async getConfirmableKakaoPayOrderIds(orders: Order[]): Promise<Set<string>> {
+        const candidates = orders.filter((order) => order.orderStatus === OrderStatus.PAUSE && requiresKakaoPayPayment(order));
+        if (!candidates.length) return new Set();
+        const attempts = await this.paymentModel.find({ orderId: { $in: candidates.map((order) => order._id) } }).lean().exec();
+        const byOrder = new Map(attempts.map((attempt) => [String(attempt.orderId), attempt]));
+        return new Set(candidates.filter((order) => this.canStartProcessing(order, byOrder.get(String(order._id))))
+            .map((order) => String(order._id)));
+    }
+
+    public async claimOrderProcessing(order: Order, session: ClientSession): Promise<void> {
+        const attempt = await this.paymentModel.findOne({ orderId: order._id, memberId: order.memberId }).session(session).lean().exec();
+        if (!this.canStartProcessing(order, attempt)) {
+            throw new ConflictException('Verify your KakaoPay payment before confirming this order.');
+        }
+
+        // The cancellation claim writes this same record, so only one operation can win.
+        const claim = await this.paymentModel.updateOne(
+            {
+                orderId: attempt.orderId,
+                status: PaymentStatus.PAID,
+                verifiedSuccess: true,
+                processingStartedAt: { $exists: false },
+                cancellationRequestedAt: { $exists: false },
+                __v: attempt.__v ?? 0,
+            },
+            { $set: { processingStartedAt: new Date() }, $inc: { __v: 1 } },
+            { session },
+        ).exec();
+        if (!claim.modifiedCount) throw new ConflictException('Verify your KakaoPay payment before confirming this order.');
+    }
+
+    private canStartProcessing(order: Order, attempt?: PaymentRecord): boolean {
+        return Number.isSafeInteger(order.orderTotal) && order.orderTotal > 0 &&
+            this.isCurrentAttempt(order, attempt) &&
+            this.hasVerifiedCapture(attempt) && !attempt.cancellationRequestedAt && !attempt.cancelledAt && !attempt.processingStartedAt;
     }
 
     public async getOwnedOrder(memberId: ObjectId, orderId: string): Promise<Order> {
@@ -87,37 +241,46 @@ export class PaymentService {
     }
 
     private findPayment(order: Order) {
-        return this.paymentModel.findOne({ orderId: order._id, memberId: order.memberId }).lean().exec();
+        return this.paymentModel.findOne({ orderId: order._id }).lean().exec();
     }
 
-    public assertAttempt(attempt: KakaoPayPaymentRecord, order: Order): void {
-        if (!attempt || String(attempt.orderId) !== String(order._id) || String(attempt.memberId) !== String(order.memberId) ||
-            String(attempt.shopId) !== String(order.shopId) || attempt.totalAmount !== order.orderTotal ||
-            attempt.currency !== order.currency || !attempt.paymentId) {
-            throw new ConflictException('Saved payment does not match this order; manual review is required');
+    private paymentId(order: Order): string {
+        return `gamenix-portone-v2-${order._id}`;
+    }
+
+    private isCurrentAttempt(order: Order, attempt?: PaymentRecord): boolean {
+        return Boolean(attempt && attempt.provider === 'PORTONE' && attempt.paymentId === this.paymentId(order) &&
+            String(attempt.orderId) === String(order._id) && String(attempt.memberId) === String(order.memberId) &&
+            String(attempt.shopId) === String(order.shopId) && attempt.totalAmount === order.orderTotal &&
+            attempt.currency === order.currency && attempt.storeId && attempt.channelKey && attempt.customData);
+    }
+
+    private requireCurrentAttempt(order: Order, attempt?: PaymentRecord): void {
+        if (!this.isCurrentAttempt(order, attempt) || attempt.storeId !== this.portone.storeId ||
+            attempt.channelKey !== this.portone.channelKey) {
+            throw new ConflictException('This saved payment requires assistance. Contact support before paying again.');
         }
     }
 
-    public canRetryPreparation(attempt: KakaoPayPaymentRecord): boolean {
-        // Ready creates no charge. Without a saved TID no checkout URL was returned and approval cannot run.
-        return attempt?.provider === 'DIRECT' && ['UNCERTAIN', 'REJECTED'].includes(attempt.readyState) &&
-            [PaymentStatus.PENDING, PaymentStatus.FAILED].includes(attempt.status) && attempt.verifiedSuccess === false &&
-            attempt.approvalState === 'WAITING' && !attempt.tid && !attempt.transactionId && !attempt.paidAt &&
-            !attempt.approvalClaimId && !attempt.cancellationRequestedAt && !attempt.cancelledAt &&
-            !attempt.nextRedirectPcUrl && !attempt.nextRedirectMobileUrl;
+    private hasVerifiedCapture(attempt?: PaymentRecord): boolean {
+        return attempt?.status === PaymentStatus.PAID && attempt.verifiedSuccess === true &&
+            Boolean(attempt.transactionId && attempt.paidAt && Number.isFinite(new Date(attempt.paidAt).getTime()));
     }
 
-    private paymentStatus(order: Order, attempt?: KakaoPayPaymentRecord): KakaoPayPaymentStatus {
+    private canOpenCheckout(attempt: PaymentRecord): boolean {
+        return [PaymentStatus.READY, PaymentStatus.FAILED].includes(attempt.status) &&
+            !attempt.transactionId && !attempt.cancellationRequestedAt && !attempt.processingStartedAt;
+    }
+
+    private paymentStatus(order: Order, attempt?: PaymentRecord): OrderPayment {
+        const current = this.isCurrentAttempt(order, attempt);
         return {
-            provider: attempt ? attempt.provider ?? 'PORTONE' : 'DIRECT', orderId: String(order._id), paymentId: attempt?.paymentId,
-            status: attempt?.status ?? 'NOT_STARTED', order,
-            verifiedSuccess: attempt?.status === PaymentStatus.PAID && attempt.verifiedSuccess === true &&
-                Boolean(attempt.transactionId && attempt.paidAt && Number.isFinite(new Date(attempt.paidAt).getTime())),
-            paidAt: attempt?.paidAt, paymentMethod: attempt?.paymentMethod,
-            cancellationPending: Boolean(attempt?.cancellationRequestedAt && attempt.status !== PaymentStatus.CANCELLED),
-            preparationRetryable: this.canRetryPreparation(attempt),
-            preparationError: attempt?.preparationError || (this.canRetryPreparation(attempt)
-                ? 'Checkout was not opened. Retry payment for this saved order.' : undefined),
+            order,
+            status: attempt ? current ? attempt.status : 'REVIEW_REQUIRED' : 'NOT_STARTED',
+            verifiedSuccess: current && this.hasVerifiedCapture(attempt),
+            cancellationPending: current && Boolean(attempt.cancellationRequestedAt && attempt.status !== PaymentStatus.CANCELLED),
+            checkoutAvailable: this.portone.configured && order.orderStatus === OrderStatus.PAUSE &&
+                requiresKakaoPayPayment(order) && (!attempt || (current && this.canOpenCheckout(attempt))),
         };
     }
 

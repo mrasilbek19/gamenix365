@@ -3,50 +3,31 @@ import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { ObjectId } from 'mongoose';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { AuthMember } from '../auth/decorators/authMember.decorator';
-import { KakaoPayCheckoutSession, KakaoPayPaymentStatus, KakaoPayTestAvailability } from '../../libs/dto/payment/kakao-checkout';
+import { OrderPayment, PaymentCheckout } from '../../libs/dto/payment/payment';
 import { PaymentService } from './payment.service';
-import { DirectKakaoPayService } from './direct-kakaopay.service';
-import { DirectKakaoCheckoutService } from './direct-kakao-checkout.service';
 
 @Resolver()
+@UseGuards(AuthGuard)
 export class PaymentResolver {
-    constructor(private readonly paymentService: PaymentService,
-        private readonly checkoutService: DirectKakaoCheckoutService,
-        private readonly kakaopayService: DirectKakaoPayService) {}
+	constructor(private readonly paymentService: PaymentService) {}
 
-    @Query(() => KakaoPayTestAvailability)
-    public getKakaoPayTestAvailability(): KakaoPayTestAvailability {
-        return this.kakaopayService.getAvailability();
-    }
+	@Query(() => OrderPayment)
+	public getOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+		return this.paymentService.getOrderPayment(memberId, orderId);
+	}
 
-    @UseGuards(AuthGuard)
-    @Mutation(() => KakaoPayCheckoutSession)
-    public prepareKakaoPayCheckout(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-        return this.checkoutService.prepareDirectKakaoPayCheckout(memberId, orderId);
-    }
+	@Mutation(() => PaymentCheckout)
+	public prepareOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+		return this.paymentService.prepareOrderPayment(memberId, orderId);
+	}
 
-    @UseGuards(AuthGuard)
-    @Mutation(() => KakaoPayPaymentStatus)
-    public approveKakaoPayPayment(@Args('orderId') orderId: string, @Args('state') state: string,
-        @Args('pgToken') pgToken: string, @AuthMember('_id') memberId: ObjectId) {
-        return this.checkoutService.approveDirectKakaoPayPayment(memberId, orderId, state, pgToken);
-    }
+	@Mutation(() => OrderPayment)
+	public verifyOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+		return this.paymentService.verifyOrderPayment(memberId, orderId);
+	}
 
-    @UseGuards(AuthGuard)
-    @Query(() => KakaoPayPaymentStatus)
-    public getKakaoPayPaymentStatus(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-        return this.paymentService.getKakaoPayPaymentStatus(memberId, orderId);
-    }
-
-    @UseGuards(AuthGuard)
-    @Mutation(() => KakaoPayPaymentStatus)
-    public verifyKakaoPayPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-        return this.checkoutService.verifyDirectKakaoPayPayment(memberId, orderId);
-    }
-
-    @UseGuards(AuthGuard)
-    @Mutation(() => KakaoPayPaymentStatus)
-    public cancelKakaoPayPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
-        return this.checkoutService.cancelDirectKakaoPayPayment(memberId, orderId);
-    }
+	@Mutation(() => OrderPayment)
+	public cancelOrderPayment(@Args('orderId') orderId: string, @AuthMember('_id') memberId: ObjectId) {
+		return this.paymentService.cancelOrderPayment(memberId, orderId);
+	}
 }

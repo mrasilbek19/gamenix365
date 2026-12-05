@@ -16,6 +16,8 @@ describe('Petora order invoice hooks and original order behavior', () => {
     let members: any;
     let memberService: any;
     let email: any;
+    let payment: any;
+    const session = {};
     let service: OrderService;
     let targetOrder: any;
     let product: any;
@@ -26,6 +28,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
         product = { _id: productId, memberId: shopId, productName: 'Keyboard', productType: ProductType.KEYBOARD,
             productStatus: ProductStatus.PROCESS, productPrice: 20000, currency: 'KRW', productLeftCount: 10 };
         orders = {
+            db: { transaction: jest.fn(async (work) => work(session)) },
             create: jest.fn(async (input) => ({ ...targetOrder, ...input })),
             findOne: jest.fn(() => query(() => ({ ...targetOrder }))),
             findOneAndUpdate: jest.fn((search, update) => query(() => { targetOrder.orderStatus = update.orderStatus; return { ...targetOrder }; })),
@@ -39,7 +42,8 @@ describe('Petora order invoice hooks and original order behavior', () => {
             findById: jest.fn(() => query(() => ({ memberEmail: 'buyer@example.test' }))) };
         memberService = { memberStatsEditor: jest.fn(async () => ({ _id: buyerId })) };
         email = { sendOrderInvoice: jest.fn(async () => true) };
-        service = new OrderService(orders, items, products, members, memberService, email);
+        payment = { claimOrderProcessing: jest.fn(async () => undefined) };
+        service = new OrderService(orders, items, products, members, memberService, email, payment);
     });
 
     it.each([
@@ -162,7 +166,7 @@ describe('Petora order invoice hooks and original order behavior', () => {
         expect(email.sendOrderInvoice).not.toHaveBeenCalled();
         expect(products.findOneAndUpdate).toHaveBeenCalledTimes(1);
         expect(memberService.memberStatsEditor).toHaveBeenCalledTimes(1);
-        expect(memberService.memberStatsEditor).toHaveBeenCalledWith({ _id: buyerId, targetKey: 'memberPoints', modifier: 1 });
+        expect(memberService.memberStatsEditor).toHaveBeenCalledWith({ _id: buyerId, targetKey: 'memberPoints', modifier: 1 }, undefined);
     });
 
     it.each(['stock', 'points'])('does not send a successful-status email after %s failure or a same-status retry of that partial write', async (failure) => {
@@ -172,6 +176,57 @@ describe('Petora order invoice hooks and original order behavior', () => {
         expect(targetOrder.orderStatus).toBe(OrderStatus.PROCESS); // Existing separate-write behavior is preserved.
         await service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS });
         expect(email.sendOrderInvoice).not.toHaveBeenCalled();
+    });
+
+    it('leaves an unpaid KakaoPay order paused before any stock or points writes', async () => {
+        targetOrder.currency = 'KRW';
+        payment.claimOrderProcessing.mockRejectedValue(new Error('Verify your KakaoPay payment'));
+        await expect(service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS }))
+            .rejects.toThrow('Verify your KakaoPay payment');
+        expect(targetOrder.orderStatus).toBe(OrderStatus.PAUSE);
+        expect(orders.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(products.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
+    });
+
+    it('uses the same transaction session for the claim, order, stock, and points and applies them once', async () => {
+        targetOrder.currency = 'KRW';
+        const input = { _id: orderId as any, orderStatus: OrderStatus.PROCESS };
+        await service.updateOrder(buyerId as any, input);
+        await service.updateOrder(buyerId as any, input);
+        expect(orders.db.transaction).toHaveBeenCalledTimes(1);
+        expect(payment.claimOrderProcessing).toHaveBeenCalledWith(expect.objectContaining({ _id: orderId }), session);
+        expect(orders.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { orderStatus: OrderStatus.PROCESS }, { new: true, session });
+        expect(items.find).toHaveBeenCalledWith({ orderId }, null, { session });
+        expect(products.findOneAndUpdate).toHaveBeenCalledTimes(1);
+        expect(products.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), expect.anything(), { new: true, session });
+        expect(memberService.memberStatsEditor).toHaveBeenCalledTimes(1);
+        expect(memberService.memberStatsEditor).toHaveBeenCalledWith(expect.objectContaining({ modifier: 1 }), session);
+    });
+
+    it('propagates a stock failure out of the KakaoPay transaction for rollback', async () => {
+        targetOrder.currency = 'KRW';
+        const transactionFailed = jest.fn();
+        orders.db.transaction.mockImplementation(async (work) => {
+            try {
+                return await work(session);
+            } catch (error) {
+                transactionFailed(error);
+                throw error;
+            }
+        });
+        products.findOneAndUpdate.mockReturnValue(query(() => null));
+        await expect(service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS }))
+            .rejects.toThrow('insufficient stock');
+        expect(transactionFailed).toHaveBeenCalledTimes(1);
+        expect(memberService.memberStatsEditor).not.toHaveBeenCalled();
+    });
+
+    it('preserves confirmation of a zero-total KRW order without a payment', async () => {
+        Object.assign(targetOrder, { currency: 'KRW', orderTotal: 0 });
+        await service.updateOrder(buyerId as any, { _id: orderId as any, orderStatus: OrderStatus.PROCESS });
+        expect(payment.claimOrderProcessing).not.toHaveBeenCalled();
+        expect(targetOrder.orderStatus).toBe(OrderStatus.PROCESS);
     });
 
     it('finishes without changing stock or points', async () => {

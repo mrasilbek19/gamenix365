@@ -10,6 +10,7 @@ import { AuthModule } from '../auth/auth.module';
 import { MemberModule } from '../member/member.module';
 import { NotificationModule } from '../notification/notification.module';
 import { MailModule } from '../mail/mail.module';
+import { PaymentModule } from '../payment/payment.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { MailModule } from '../mail/mail.module';
     MemberModule,
     NotificationModule,
     MailModule,
+    PaymentModule,
   ],
   providers: [OrderResolver, OrderService],
   exports: [OrderService],

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Optional, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { Member, Members } from '../../libs/dto/member/member';
 import { AgentsInquiry, LoginInput, MemberInput, MembersInquiry, PasswordResetInput, PasswordResetRequestInput, PasswordResetVerifyInput } from '../../libs/dto/member/member.input';
 import { Direction, Message } from '../../libs/enums/common.enum';
@@ -521,6 +521,7 @@ export class MemberService {
 
     public async memberStatsEditor(
         input: StatisticModifier,
+        session?: ClientSession,
     ): Promise<Member> {
         const { _id, targetKey, modifier } = input;
 
@@ -530,7 +531,7 @@ export class MemberService {
                 {
                     $inc: { [targetKey]: modifier },
                 },
-                { new: true },
+                { new: true, session },
             )
             .exec();
     }
