@@ -1,10 +1,45 @@
 {
-  "extends": "eslint:recommended",
-  "tabWidth": 2,
-  "useTabs": true,
-  "singleQuote": true,
-  "trailingComma": "all",
-  "semi": true,
-  "printWidth": 120,
-  "endOfLine": "auto"
+  'tabWidth': 2,
+  'useTabs': true,
+  'singleQuote': true,
+  'trailingComma': 'all',
+  'semi': true,
+  'printWidth': 120,
+  'endOfLine': 'auto',
+  'embeddedLanguageFormatting': 'off',
+  'overrides':
+    [
+      {
+        'files':
+          [
+            '**/*.module.ts',
+            '**/*.controller.ts',
+            '**/main.ts',
+            '**/*.gateway.ts',
+            '**/*.e2e-spec.ts',
+            '**/app.service.ts',
+            '**/batch.service.ts',
+            '**/*.json',
+            '.eslintrc.js',
+          ],
+        'options': { 'useTabs': false, 'tabWidth': 2 },
+      },
+      {
+        'files':
+          [
+            '**/*.service.ts',
+            '**/*.resolver.ts',
+            '**/*.spec.ts',
+            '**/database.module.ts',
+            '**/libs/config.ts',
+            '**/libs/types/common.ts',
+            '**/libs/interceptor/*.ts',
+            '**/libs/enums/{member,common}.enum.ts',
+            '**/schemas/Member.model.ts',
+            '**/dto/{member,product,view,order,order-item,event,event-participant,payment}/**/*.ts',
+          ],
+        'excludeFiles': ['**/app.service.ts', '**/batch.service.ts', '**/*.e2e-spec.ts'],
+        'options': { 'useTabs': false, 'tabWidth': 4 },
+      },
+    ],
 }
