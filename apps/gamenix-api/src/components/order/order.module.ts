@@ -12,6 +12,7 @@ import { NotificationModule } from '../notification/notification.module';
 import { MailModule } from '../mail/mail.module';
 import { PaymentResolver } from '../payment/payment.resolver';
 import { PaymentModule } from '../payment/payment.module';
+import { PortoneWebhookController } from '../payment/portone-webhook.controller';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { PaymentModule } from '../payment/payment.module';
     PaymentModule,
   ],
   providers: [OrderResolver, OrderService, PaymentResolver],
+  controllers: [PortoneWebhookController],
   exports: [OrderService],
 })
 export class OrderModule {}

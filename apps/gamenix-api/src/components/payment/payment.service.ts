@@ -24,7 +24,7 @@ export function requiresKakaoPayPayment(order: Order): boolean {
     return order.currency === 'KRW' && order.orderTotal !== 0;
 }
 
-/** Shared saved-order validation and owner-only payment projection. Provider calls stay in the direct service. */
+/** Shared saved-order validation and owner-only payment projection. Provider calls stay in the PortOne service. */
 @Injectable()
 export class PaymentService {
     constructor(
@@ -120,6 +120,16 @@ export class PaymentService {
         if (!this.isCurrentAttempt(order, attempt)) return this.paymentStatus(order, attempt);
         this.requireCurrentAttempt(order, attempt);
         return this.syncPayment(order, attempt, await this.portone.getPayment(attempt.paymentId));
+    }
+
+    public async reconcileWebhookPayment(paymentId: string): Promise<OrderPayment | undefined> {
+        const attempt = await this.paymentModel.findOne({ paymentId, provider: 'PORTONE' }).lean().exec();
+        if (!attempt) return;
+        const order = await this.getOwnedOrder(attempt.memberId, String(attempt.orderId));
+        this.requireCurrentAttempt(order, attempt);
+        const payment = await this.portone.getPayment(paymentId);
+        if (!payment) throw new ServiceUnavailableException('Payment verification is pending.');
+        return this.syncPayment(order, attempt, payment);
     }
 
     public async refundManagedOrder(order: Order): Promise<OrderPayment> {
@@ -278,7 +288,7 @@ export class PaymentService {
         );
     }
 
-    public async getOwnedOrder(memberId: ObjectId, orderId: string): Promise<Order> {
+    public async getOwnedOrder(memberId: ObjectId | Types.ObjectId, orderId: string): Promise<Order> {
         if (!/^[a-f\d]{24}$/i.test(String(memberId)) || !/^[a-f\d]{24}$/i.test(orderId)) {
             throw new BadRequestException('Invalid order reference');
         }
