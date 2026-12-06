@@ -1,30 +1,28 @@
 import { BadRequestException, CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { GqlExecutionContext } from '@nestjs/graphql';
 import { AuthService } from '../auth.service';
-import { Message } from 'apps/gamenix-api/src/libs/enums/common.enum';
+import { Message } from '../../../libs/enums/common.enum';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-	constructor(private authService: AuthService) {}
+	constructor(
+		private readonly authService: AuthService,
+		protected readonly reflector: Reflector,
+	) {}
 
-	async canActivate(context: ExecutionContext | any): Promise<boolean> {
-		console.info('--- @guard() Authentication [AuthGuard] ---');
+	async canActivate(context: ExecutionContext): Promise<boolean> {
+		const { req } = GqlExecutionContext.create(context).getContext();
+		const authorization = req.headers.authorization;
+		if (!authorization) throw new BadRequestException(Message.TOKEN_NOT_EXIST);
+		const token = /^Bearer (\S+)$/i.exec(authorization)?.[1];
+		if (!token) throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
 
-		if (context.contextType === 'graphql') {
-			const request = context.getArgByIndex(2).req;
-
-			const bearerToken = request.headers.authorization;
-			if (!bearerToken) throw new BadRequestException(Message.TOKEN_NOT_EXIST);
-
-			const token = bearerToken.split(' ')[1],
-				authMember = await this.authService.verifyToken(token);
-			if (!authMember) throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
-
-			console.log('memberNick[auth] =>', authMember.memberNick);
-			request.body.authMember = authMember;
-
-			return true;
-		}
-
-		// description => http, rpc, gprs and etc are ignored
+		const allowPendingShop = this.reflector.getAllAndOverride<boolean>('allowPendingShop', [
+			context.getHandler(),
+			context.getClass(),
+		]);
+		req.body.authMember = await this.authService.authenticateMember(token, allowPendingShop);
+		return true;
 	}
 }

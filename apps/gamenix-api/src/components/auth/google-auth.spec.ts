@@ -36,7 +36,7 @@ describe('Google identity verification and Gamenix accounts', () => {
     beforeEach(() => {
         previous = process.env.GOOGLE_CLIENT_ID;
         process.env.GOOGLE_CLIENT_ID = audience;
-        auth = new AuthService(new JwtService({ secret: 'offline-google-test-secret' }));
+        auth = new AuthService(new JwtService({ secret: 'offline-google-test-secret' }), null);
         jest.spyOn((auth as any).googleClient, 'getFederatedSignonCertsAsync').mockResolvedValue({
             certs: { 'test-key': keys.publicKey.export({ type: 'spki', format: 'pem' }).toString() },
             format: 'PEM',

@@ -26,7 +26,7 @@ describe('Member password updates', () => {
     let service: MemberService;
 
     beforeAll(async () => {
-        originalHash = await new AuthService(new JwtService()).hashPassword(oldPassword);
+        originalHash = await new AuthService(new JwtService(), null).hashPassword(oldPassword);
     });
 
     beforeEach(() => {
@@ -57,7 +57,7 @@ describe('Member password updates', () => {
                 }),
             ),
         };
-        auth = new AuthService(new JwtService({ secret: 'member-password-test-secret' }));
+        auth = new AuthService(new JwtService({ secret: 'member-password-test-secret' }), null);
         hashPassword = jest.spyOn(auth, 'hashPassword');
         service = new MemberService(
             members,

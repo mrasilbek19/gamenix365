@@ -3,6 +3,7 @@ import { ApolloDriver } from '@nestjs/apollo';
 import { GraphQLModule, Query, Resolver } from '@nestjs/graphql';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { getModelToken } from '@nestjs/mongoose';
 import { generateKeyPairSync } from 'crypto';
 import { Types } from 'mongoose';
 import { AuthModule } from './auth.module';
@@ -45,6 +46,14 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
     let app: INestApplication;
     let auth: AuthService;
     let server: ApolloDriver['instance'];
+    let currentMember: { _id: string; memberNick: string; memberType: MemberType; memberStatus: MemberStatus };
+    const memberModel = {
+        findOne: jest.fn(() => ({
+            select: jest.fn().mockReturnThis(),
+            lean: jest.fn().mockReturnThis(),
+            exec: async () => currentMember,
+        })),
+    };
     let previousSecret: string | undefined;
     let previousAudience: string | undefined;
 
@@ -78,7 +87,10 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
         const module = await Test.createTestingModule({
             imports: [AuthModule, GraphQLModule.forRoot({ driver: ApolloDriver, autoSchemaFile: true })],
             providers: [JwtAuthTestResolver],
-        }).compile();
+        })
+            .overrideProvider(getModelToken('Member'))
+            .useValue(memberModel)
+            .compile();
         app = module.createNestApplication();
         await app.init();
         auth = app.get(AuthService);
@@ -106,6 +118,7 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
                 memberStatus: MemberStatus.ACTIVE,
                 memberPassword: await auth.hashPassword('password123'),
             };
+            currentMember = member;
             const members = {
                 findOne: jest.fn(() => ({ select: jest.fn().mockReturnThis(), exec: async () => ({ ...member }) })),
             };
@@ -138,6 +151,7 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
             },
             { secret: privateKey, algorithm: 'RS256', keyid: 'jwt-test-key', expiresIn: '1h' },
         );
+        currentMember = { ...payload, memberStatus: MemberStatus.ACTIVE };
         const members = {
             findOne: jest.fn(() => ({ exec: async () => null })),
             exists: jest.fn(async () => null),
@@ -183,6 +197,7 @@ describe('Backend JWT configuration and GraphQL authentication', () => {
     it.each([MemberType.USER, MemberType.SHOP, MemberType.ADMIN])(
         'preserves ADMIN role restrictions for %s',
         async (memberType) => {
+            currentMember = { ...payload, memberType, memberStatus: MemberStatus.ACTIVE };
             const token = await auth.createToken({ ...payload, memberType } as any);
             const result = await execute(token, '{ protectedAdmin }');
             if (memberType === MemberType.ADMIN) expect(result).toMatchObject({ data: { protectedAdmin: true } });

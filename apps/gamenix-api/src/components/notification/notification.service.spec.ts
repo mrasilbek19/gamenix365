@@ -211,8 +211,8 @@ describe('Petora recipient-scoped socket delivery', () => {
     };
     const client = (readyState: number = WebSocket.OPEN) => ({ readyState, send: jest.fn() });
 
-    it('delivers to all open recipient tabs, excluding other users, guests and expired sessions', () => {
-        const gateway = new SocketGateway({} as any);
+    it('delivers to all open recipient tabs, excluding other users, guests and expired sessions', async () => {
+        const gateway = new SocketGateway({ getSessionMember: jest.fn().mockResolvedValue(recipient) } as any);
         const first = client(),
             second = client(),
             other = client(),
@@ -228,7 +228,7 @@ describe('Petora recipient-scoped socket delivery', () => {
             [closed, recipient],
         ]);
         const notification = { _id: new Types.ObjectId(), notificationTitle: 'Private order' };
-        gateway.sendNotification(recipient._id, notification as any);
+        await gateway.sendNotification(recipient._id, notification as any);
         for (const tab of [first, second])
             expect(JSON.parse(tab.send.mock.calls[0][0])).toMatchObject({
                 event: 'notification',
@@ -238,8 +238,8 @@ describe('Petora recipient-scoped socket delivery', () => {
         expect((gateway as any).messagesList).toEqual([]);
     });
 
-    it('continues delivery when one recipient connection fails', () => {
-        const gateway = new SocketGateway({} as any);
+    it('continues delivery when one recipient connection fails', async () => {
+        const gateway = new SocketGateway({ getSessionMember: jest.fn().mockResolvedValue(recipient) } as any);
         const first = client(),
             second = client();
         first.send.mockImplementation(() => {
@@ -249,13 +249,14 @@ describe('Petora recipient-scoped socket delivery', () => {
             [first, recipient],
             [second, recipient],
         ]);
-        expect(() => gateway.sendNotification(recipient._id, {} as any)).not.toThrow();
+        await expect(gateway.sendNotification(recipient._id, {} as any)).resolves.toBeUndefined();
         expect(second.send).toHaveBeenCalledTimes(1);
     });
 
     it('keeps credentials and personal details out of public presence, chat and history', async () => {
         const gateway = new SocketGateway({
-            verifyToken: jest.fn().mockResolvedValue({
+            getSessionMember: jest.fn().mockResolvedValue(recipient),
+            authenticateMember: jest.fn().mockResolvedValue({
                 ...recipient,
                 memberEmail: 'private@example.test',
                 memberPhone: 'private-phone',

@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { HttpModule } from '@nestjs/axios';
+import { MongooseModule } from '@nestjs/mongoose';
 import { JwtModule } from '@nestjs/jwt';
+import MemberSchema from '../../schemas/Member.model';
 
 @Module({
   imports: [
-    HttpModule,
+    MongooseModule.forFeature([{ name: 'Member', schema: MemberSchema }]),
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: process.env.SECRET_TOKEN,

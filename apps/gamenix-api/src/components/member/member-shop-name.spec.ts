@@ -330,7 +330,7 @@ describe('Member shop name GraphQL signup, login and authorization', () => {
         Object.entries(search).every(([key, value]) => String(record[key]) === String(value));
 
     beforeAll(async () => {
-        auth = new AuthService(new JwtService({ secret: 'shop-name-test-secret' }));
+        auth = new AuthService(new JwtService({ secret: 'shop-name-test-secret' }), null);
         members = {
             create: jest.fn(async (input) => {
                 const member = new MemberModel(input);

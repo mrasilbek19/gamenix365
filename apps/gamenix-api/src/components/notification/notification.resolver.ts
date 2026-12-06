@@ -1,5 +1,5 @@
 import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
+import { SetMetadata, UseGuards } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { NotificationService } from './notification.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
@@ -14,6 +14,7 @@ import { NotificationUpdate } from '../../libs/dto/notification/notification.upd
  * create mutation: notifications are emitted by the existing business services.
  */
 @Resolver()
+@SetMetadata('allowPendingShop', true)
 export class NotificationResolver {
     constructor(private readonly notificationService: NotificationService) {}
 

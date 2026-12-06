@@ -39,20 +39,19 @@ export class SocketGateway implements OnGatewayInit {
     this.logger.verbose(`WebSocket Server Initialized & total [${this.summaryClient}]`);
   }
 
-  private async retrieveAuth(req: any): Promise<Member> {
-    try {
-      const parseUrl = url.parse(req.url, true);
-      const { token } = parseUrl.query;
-
-      if (typeof token !== 'string') return null;
-      return await this.authService.verifyToken(token);
-    } catch (err) {
-      return null;
-    }
-  }
-
   public async handleConnection(client: WebSocket, req: any) {
-    const authMember = await this.retrieveAuth(req);
+    const { token } = url.parse(req.url, true).query;
+    let authMember: (Member & { exp?: number }) | null = null;
+    if (token) {
+      try {
+        if (typeof token !== 'string') throw new Error('Invalid token');
+        authMember = await this.authService.authenticateMember(token, true);
+      } catch {
+        client.close(1008);
+        return;
+      }
+    }
+    if (client.readyState !== WebSocket.OPEN) return;
     this.summaryClient++;
     this.clientsAuthMap.set(client, authMember);
 
@@ -70,6 +69,7 @@ export class SocketGateway implements OnGatewayInit {
   }
 
   public handleDisconnect(client: WebSocket) {
+    if (!this.clientsAuthMap.has(client)) return;
     const authMember = this.clientsAuthMap.get(client);
     this.summaryClient--;
     this.clientsAuthMap.delete(client);
@@ -88,11 +88,24 @@ export class SocketGateway implements OnGatewayInit {
 
   @SubscribeMessage('message')
   public async handleMessage(client: WebSocket, payload: string): Promise<void> {
-    const authMember = this.clientsAuthMap.get(client);
-    const newMessage: MessagePayload = { event: 'message', text: payload, memberData: this.publicMember(authMember) };
-
-    const clientNick: string = authMember?.memberNick ?? 'Guest';
-    this.logger.verbose(`NEW MESSAGE [${clientNick}]: ${payload}`);
+    if (!this.clientsAuthMap.has(client) || typeof payload !== 'string' || !payload.trim() || payload.length > 1000)
+      return;
+    const session = this.clientsAuthMap.get(client);
+    let member: Member | null = null;
+    if (session) {
+      try {
+        if (!session.exp || session.exp * 1000 <= Date.now()) throw new Error('Session expired');
+        member = await this.authService.getSessionMember(session._id, true);
+      } catch {
+        client.close(1008);
+        return;
+      }
+    }
+    const newMessage: MessagePayload = {
+      event: 'message',
+      text: payload.trim(),
+      memberData: this.publicMember(member),
+    };
 
     this.messagesList.push(newMessage);
     if (this.messagesList.length > 5) this.messagesList.splice(0, this.messagesList.length - 5);
@@ -126,24 +139,27 @@ export class SocketGateway implements OnGatewayInit {
     };
   }
 
-  public sendNotification(receiverId: Types.ObjectId, notification: Notification) {
-    const payload = JSON.stringify({ event: 'notification', notification });
-    this.clientsAuthMap.forEach((member, client) => {
-      if (
-        member &&
-        Number.isFinite(member.exp) &&
+  public async sendNotification(receiverId: Types.ObjectId, notification: Notification): Promise<void> {
+    const clients = [...this.clientsAuthMap].filter(
+      ([client, member]) =>
+        member?.exp &&
         member.exp * 1000 > Date.now() &&
         String(member._id) === String(receiverId) &&
-        client.readyState === WebSocket.OPEN
-      ) {
-        try {
-          client.send(payload, (error) => {
-            if (error) this.logger.warn('Notification socket delivery failed');
-          });
-        } catch {
-          this.logger.warn('Notification socket delivery failed');
-        }
+        client.readyState === WebSocket.OPEN,
+    );
+    if (!clients.length) return;
+
+    await this.authService.getSessionMember(receiverId, true);
+    const payload = JSON.stringify({ event: 'notification', notification });
+    for (const [client] of clients) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      try {
+        client.send(payload, (error) => {
+          if (error) this.logger.warn('Notification socket delivery failed');
+        });
+      } catch {
+        this.logger.warn('Notification socket delivery failed');
       }
-    });
+    }
   }
 }

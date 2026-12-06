@@ -3,10 +3,13 @@ import * as bcrypt from 'bcryptjs';
 import { Member } from '../../libs/dto/member/member';
 import { T } from '../../libs/types/common';
 import { JwtService } from '@nestjs/jwt';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, ObjectId, Types } from 'mongoose';
 import { shapeIntoMongoObjectId } from '../../libs/config';
 import { OAuth2Client, TokenPayload } from 'google-auth-library';
 import { isEmail } from 'class-validator';
 import { Message } from '../../libs/enums/common.enum';
+import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
 
 @Injectable()
 export class AuthService {
@@ -44,7 +47,10 @@ export class AuthService {
         }
     }
 
-    constructor(private jwtService: JwtService) {}
+    constructor(
+        private jwtService: JwtService,
+        @InjectModel('Member') private readonly memberModel: Model<Member>,
+    ) {}
 
     public async hashPassword(memberPassword: string): Promise<string> {
         const salt = await bcrypt.genSalt();
@@ -74,9 +80,36 @@ export class AuthService {
         return await this.jwtService.signAsync(payload);
     }
 
-    public async verifyToken(token: string): Promise<Member> {
+    public async authenticateMember(token: string, allowPendingShop = false): Promise<Member & { exp?: number }> {
+        const claims = await this.verifyToken(token);
+        const member = await this.getSessionMember(claims._id, allowPendingShop);
+        return { ...member, exp: claims.exp };
+    }
+
+    public async getSessionMember(memberId: ObjectId | Types.ObjectId, allowPendingShop = false): Promise<Member> {
+        const member = await this.memberModel
+            .findOne({ _id: memberId, deletedAt: null })
+            .select('_id memberType memberStatus memberNick memberImage')
+            .lean()
+            .exec();
+        if (
+            !member ||
+            (member.memberStatus !== MemberStatus.ACTIVE &&
+                !(
+                    allowPendingShop &&
+                    member.memberType === MemberType.SHOP &&
+                    member.memberStatus === MemberStatus.PENDING
+                ))
+        ) {
+            throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
+        }
+        return member;
+    }
+
+    public async verifyToken(token: string): Promise<Member & { exp?: number }> {
         try {
             const member = await this.jwtService.verifyAsync(token);
+            if (!/^[a-f\d]{24}$/i.test(String(member._id))) throw new Error('Invalid member id');
             member._id = shapeIntoMongoObjectId(member._id);
             return member;
         } catch {

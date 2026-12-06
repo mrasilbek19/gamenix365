@@ -24,7 +24,7 @@ export class NotificationService {
 
         try {
             const created = await this.notificationModel.create(input);
-            this.socketGateway.sendNotification(input.receiverId, created);
+            await this.socketGateway.sendNotification(input.receiverId, created);
             return true;
         } catch (err) {
             console.log('Error, Notification.model:', err instanceof Error ? err.message : err);
