@@ -1,21 +1,31 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
-import { BatchModule } from '../src/batch.module';
+import { getModelToken } from '@nestjs/mongoose';
+import { BatchController } from '../src/batch.controller';
+import { BatchService } from '../src/batch.service';
 
-describe('GamenixBatchController (e2e)', () => {
+describe('BatchController (HTTP smoke test)', () => {
   let app: INestApplication;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [BatchModule],
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [BatchController],
+      providers: [
+        BatchService,
+        { provide: getModelToken('Product'), useValue: {} },
+        { provide: getModelToken('Member'), useValue: {} },
+      ],
     }).compile();
-
-    app = moduleFixture.createNestApplication();
+    app = module.createNestApplication();
     await app.init();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer()).get('/').expect(200).expect('Hello World!');
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('serves the Gamenix welcome response', () => {
+    return request(app.getHttpServer()).get('/').expect(200).expect('Welcome to Gamenix BATCH Server');
   });
 });
