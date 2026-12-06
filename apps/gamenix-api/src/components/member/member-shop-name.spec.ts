@@ -327,10 +327,11 @@ describe('Member shop name GraphQL signup, login and authorization', () => {
         });
     };
     const matches = (record: any, search: any) =>
-        Object.entries(search).every(([key, value]) => String(record[key]) === String(value));
+        Object.entries(search).every(([key, value]) =>
+            value === null ? record[key] == null : String(record[key]) === String(value),
+        );
 
     beforeAll(async () => {
-        auth = new AuthService(new JwtService({ secret: 'shop-name-test-secret' }), null);
         members = {
             create: jest.fn(async (input) => {
                 const member = new MemberModel(input);
@@ -355,6 +356,7 @@ describe('Member shop name GraphQL signup, login and authorization', () => {
                 },
             })),
         };
+        auth = new AuthService(new JwtService({ secret: 'shop-name-test-secret' }), members);
         const service = new MemberService(
             members,
             {} as any,

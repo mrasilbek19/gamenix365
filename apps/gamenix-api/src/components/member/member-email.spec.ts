@@ -293,7 +293,16 @@ describe('Member email GraphQL privacy and contracts', () => {
     };
 
     beforeAll(async () => {
-        auth = new AuthService(new JwtService({ secret: 'member-email-test-secret' }), null);
+        const sessionMembers = {
+            findOne: ({ _id }) => ({
+                select: () => ({
+                    lean: () => ({
+                        exec: async () => ({ _id, memberType: MemberType.USER, memberStatus: MemberStatus.ACTIVE }),
+                    }),
+                }),
+            }),
+        };
+        auth = new AuthService(new JwtService({ secret: 'member-email-test-secret' }), sessionMembers as any);
         const module = await Test.createTestingModule({
             imports: [GraphQLModule.forRoot({ driver: ApolloDriver, autoSchemaFile: true })],
             providers: [
