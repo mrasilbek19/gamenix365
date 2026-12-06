@@ -1,6 +1,6 @@
 import { Field, Int, InputType } from '@nestjs/graphql';
 import { ObjectId } from 'mongoose';
-import { IsDate, IsEnum, IsInt, IsMongoId, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDate, IsEnum, IsInt, IsMongoId, IsOptional, IsString, Min } from 'class-validator';
 import { EventType, EventStatus } from '../../enums/event.enum';
 
 @InputType()

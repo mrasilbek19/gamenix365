@@ -13,7 +13,7 @@ import { Connection } from 'mongoose';
     exports: [MongooseModule],
 })
 export class DatabaseModule {
-    constructor(@InjectConnection() private readonly connection: Connection) {
+    constructor(@InjectConnection() connection: Connection) {
         if (connection.readyState === 1) {
             console.log(
                 `MongoDB is connected into ${process.env.NODE_ENV === 'production' ? 'production' : 'development'} db`,

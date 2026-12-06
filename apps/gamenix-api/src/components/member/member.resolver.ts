@@ -1,6 +1,6 @@
 import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { MemberService } from './member.service';
-import { BadRequestException, InternalServerErrorException, UseGuards } from '@nestjs/common';
+import { BadRequestException, UseGuards } from '@nestjs/common';
 import {
     AgentsInquiry,
     GoogleLoginInput,
@@ -213,7 +213,7 @@ export class MemberResolver {
         const uploadedImages = [];
         const promisedList = files.map(async (img: Promise<FileUpload>, index: number): Promise<Promise<void>> => {
             try {
-                const { filename, mimetype, encoding, createReadStream } = await img;
+                const { filename, mimetype, createReadStream } = await img;
 
                 const validMime = validMimeTypes.includes(mimetype);
                 if (!validMime) throw new Error(Message.PROVIDE_ALLOWED_FORMAT);
