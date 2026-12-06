@@ -223,31 +223,7 @@ export class ProductService {
 
         if (productStatus) match.productStatus = productStatus;
 
-        const sort: T = {
-            [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC,
-        };
-
-        const result = await this.productModel
-            .aggregate([
-                { $match: match },
-                { $sort: sort },
-                {
-                    $facet: {
-                        list: [
-                            { $skip: (input.page - 1) * input.limit },
-                            { $limit: input.limit },
-                            lookupMember,
-                            { $unwind: '$memberData' },
-                        ],
-                        metaCounter: [{ $count: 'total' }],
-                    },
-                },
-            ])
-            .exec();
-
-        if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
-
-        return result[0];
+        return this.findManagedProducts(match, input);
     }
 
     public async likeTargetProduct(memberId: ObjectId, likeRefId: ObjectId): Promise<Product> {
@@ -272,22 +248,23 @@ export class ProductService {
     public async getAllProductsByAdmin(input: AllProductsInquiry): Promise<Products> {
         const { productStatus } = input.search;
 
-        const match: T = {};
-        const sort: T = {
-            [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC,
-        };
+        const match = productStatus ? { productStatus } : {};
+        return this.findManagedProducts(match, input);
+    }
 
-        if (productStatus) match.productStatus = productStatus;
+    private async findManagedProducts(match: T, input: ShopProductsInquiry | AllProductsInquiry): Promise<Products> {
+        const { page, limit, sort, direction } = input;
+        const sortBy: T = { [sort ?? 'createdAt']: direction ?? Direction.DESC };
 
         const result = await this.productModel
             .aggregate([
                 { $match: match },
-                { $sort: sort },
+                { $sort: sortBy },
                 {
                     $facet: {
                         list: [
-                            { $skip: (input.page - 1) * input.limit },
-                            { $limit: input.limit },
+                            { $skip: (page - 1) * limit },
+                            { $limit: limit },
                             lookupMember,
                             { $unwind: '$memberData' },
                         ],

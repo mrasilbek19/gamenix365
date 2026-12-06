@@ -14,19 +14,12 @@ export class ViewService {
     constructor(@InjectModel('View') private readonly viewModel: Model<View>) {}
 
     public async recordView(input: ViewInput): Promise<View | null> {
-        const viewExist = await this.checkViewExistence(input);
-
-        if (!viewExist) {
-            console.log('-- New View Insert --');
-            return await this.viewModel.create(input);
-        } else return null;
-    }
-
-    private async checkViewExistence(input: ViewInput): Promise<View> {
         const { memberId, viewRefId } = input;
-        const search: T = { memberId: memberId, viewRefId: viewRefId };
+        const existingView = await this.viewModel.findOne({ memberId, viewRefId }).exec();
+        if (existingView) return null;
 
-        return await this.viewModel.findOne(search).exec();
+        console.log('-- New View Insert --');
+        return this.viewModel.create(input);
     }
 
     public async getVisitedProducts(memberId: ObjectId, input: OrdinaryInquiry): Promise<Products> {
@@ -63,13 +56,9 @@ export class ViewService {
             ])
             .exec();
 
-        const result: Products = {
-            list: [],
+        return {
+            list: data[0].list.map((item) => item.visitedProduct),
             metaCounter: data[0].metaCounter,
         };
-
-        result.list = data[0].list.map((ele) => ele.visitedProduct);
-
-        return result;
     }
 }

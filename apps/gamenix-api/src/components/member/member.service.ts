@@ -98,10 +98,7 @@ export class MemberService {
 
     public async login(input: LoginInput): Promise<Member> {
         const { memberNick, memberPassword } = input;
-        const response: Member = await this.memberModel
-            .findOne({ memberNick: memberNick })
-            .select('+memberPassword')
-            .exec();
+        const response: Member = await this.memberModel.findOne({ memberNick }).select('+memberPassword').exec();
 
         if (!response || response.memberStatus === MemberStatus.DELETE) {
             throw new InternalServerErrorException(Message.NO_MEMBER_NICK);
@@ -111,7 +108,7 @@ export class MemberService {
 
         if (!response.memberPassword)
             throw new UnauthorizedException('Use Continue with Google to sign in to this account.');
-        const isMatch = await this.authService.comparePassword(input.memberPassword, response.memberPassword);
+        const isMatch = await this.authService.comparePassword(memberPassword, response.memberPassword);
         if (!isMatch) throw new InternalServerErrorException(Message.WRONG_PASSWORD);
 
         response.accessToken = await this.authService.createToken(response);
@@ -527,28 +524,18 @@ export class MemberService {
 
         if (
             previousMember?.memberType === MemberType.SHOP &&
-            result.memberType === MemberType.SHOP &&
             previousMember.memberStatus === MemberStatus.PENDING &&
-            result.memberStatus === MemberStatus.ACTIVE
-        ) {
-            await this.notificationService?.createNotification({
-                notificationType: NotificationType.SHOP_APPROVED,
-                notificationGroup: NotificationGroup.SHOP,
-                notificationTitle: 'Shop approved',
-                notificationDesc: 'Your shop can now use the marketplace.',
-                receiverId: new Types.ObjectId(String(result._id)),
-            });
-        } else if (
-            previousMember?.memberType === MemberType.SHOP &&
             result.memberType === MemberType.SHOP &&
-            previousMember.memberStatus === MemberStatus.PENDING &&
-            result.memberStatus === MemberStatus.BLOCK
+            [MemberStatus.ACTIVE, MemberStatus.BLOCK].includes(result.memberStatus)
         ) {
+            const approved = result.memberStatus === MemberStatus.ACTIVE;
             await this.notificationService?.createNotification({
-                notificationType: NotificationType.SHOP_REJECTED,
+                notificationType: approved ? NotificationType.SHOP_APPROVED : NotificationType.SHOP_REJECTED,
                 notificationGroup: NotificationGroup.SHOP,
-                notificationTitle: 'Shop application rejected',
-                notificationDesc: 'Your shop application was rejected.',
+                notificationTitle: approved ? 'Shop approved' : 'Shop application rejected',
+                notificationDesc: approved
+                    ? 'Your shop can now use the marketplace.'
+                    : 'Your shop application was rejected.',
                 receiverId: new Types.ObjectId(String(result._id)),
             });
         }
