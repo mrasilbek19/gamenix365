@@ -12,6 +12,7 @@ import { OrderModule } from './order/order.module';
 import { NotificationModule } from './notification/notification.module';
 import { ReviewModule } from './review/review.module';
 import { PaymentModule } from './payment/payment.module';
+import { SupportModule } from './support/support.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { PaymentModule } from './payment/payment.module';
     NotificationModule,
     PaymentModule,
     ReviewModule,
+    SupportModule,
   ],
 })
 export class ComponentsModule {}
