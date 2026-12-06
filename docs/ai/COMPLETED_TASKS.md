@@ -1,5 +1,39 @@
 # Completed tasks and evidence ledger
 
+## Nestar-style simplification — 2026-12-06
+
+Reviewed both Gamenix trees against the original Nestar backend and frontend. The backend continues to use Nest modules, explicit GraphQL DTOs and resolver-to-service calls. The storefront keeps the Pages Router, Apollo, Material UI and SCSS. Petora was the reference for the existing provider integration, and Perfumia remains a reference for the older order screens.
+
+| Measure | Backend before → after | Frontend before → after |
+| --- | ---: | ---: |
+| Application source files | 131 → 129 | 219 → 214 |
+| Physical source lines | 10,505 → 10,389 | 36,804 → 36,322 |
+| Function bodies, including callbacks | 1,002 → 1,002 | 1,040 → 1,020 |
+| Custom hook declarations | 0 → 0 | 4 → 4 |
+| Service classes | 17 → 17 | 0 → 0 |
+| Direct runtime dependencies | 27 → 26 | 65 → 40 |
+| Direct development dependencies | 23 → 23 | 19 → 16 |
+| Source files removed | 2 | 5 |
+| Function bodies removed | 1 | 21 |
+| Function bodies added | 1 | 1 |
+| Main implementations simplified | 5 | 5 |
+
+Counts use tracked implementation files in the application source directories and include SCSS. Tests, scripts, documentation, dependencies and generated output are outside the source counts. Function counts use the TypeScript syntax tree. A replacement callback counts as one removal and one addition.
+
+| Audit outcome | Application areas and rationale |
+| --- | --- |
+| Keep | Existing service and resolver boundaries, upload transport, public chat and notification delivery, event views, member and community interactions, editor, localization, and shared hooks for responsive layout, basket access and product URL filters. |
+| Simplify | Backend login and SHOP decision notices, view recording, favorite result assembly, managed product listing and the order payment display mapping. Frontend session restoration, route-derived header state, chat input, ADMIN menu selection and device detection. |
+| Merge | SHOP and ADMIN product listings now share the same pagination and seller lookup pipeline. Each entry point builds its own filter. The App restores the signed session for all layouts. |
+| Remove | Unregistered Notice schema and enum, retired storefront and review components, unused frontend order query, unused imports and bindings, and dependencies with no application or build caller. Review-name assertions now render the active Reviews component for product and shop reviews. |
+| Protect | Order lifecycle compatibility, checkout replay keys, order and inventory transactions, event capacity synchronization, recipient and owner checks, JWT and Google identity rules, password-reset safeguards, and PortOne provider verification and refund handling. |
+
+Saved `PAUSE`, `PROCESS` and `FINISHED` records still map to the current lifecycle for display and existing GraphQL clients. Separate payment and fulfillment states preserve independent evidence. The PortOne provider module and payment transport retain their server verification, duplicate prevention and refund checks. No historical data migration, fee change, credential change or live provider call was made.
+
+Before and after verification passed for backend API and batch TypeScript checks and builds, 342 backend tests, and frontend TypeScript, production build and eight regression scripts. Four opt-in MongoDB cases were skipped. Managed product queries matched the original pipelines, results, authorization calls and failures in 48 fixture cases. The backend GraphQL schema was byte-identical, and all 76 remaining frontend documents validated. All 84 prerendered HTML bodies matched after build scripts were excluded. Generated CSS matched the preceding frontend build. A clean Yarn install verified the pruned dependency lock without upgrading retained versions. Chrome fixtures passed buyer tracking in English, Korean and Russian at 1380, 768 and 375 pixels, the SHOP notification link and fulfillment screen, and ADMIN filters and payment details. Existing build advisories about locale payload size and dependency peers remain. Live provider, database integration and mail delivery were outside this verification.
+
+Backend implementation commits: `ff9c5a5`, `5938160`, `2ef6498`. Frontend commits: `5acb2ca`, `07294bf`, `ff3e937`.
+
 ## Order System 2.0 — 2026-12-05
 
 Implemented distinct order, payment and fulfillment states with backward-compatible history. Added transaction-backed order creation and verified capture effects, checkout replay protection, customer tracking, SHOP and ADMIN queues, order cancellation and verified refunds, and notifications linked to order details. New delivery fees are ₩30,000 standard or ₩50,000 for furniture below ₩50,000, with free pickup and free delivery from ₩50,000. The existing PortOne transport and historical records are preserved. See [Order System 2.0](ORDER_SYSTEM_2.md) for behavior, changed files, verification and sandbox activation.

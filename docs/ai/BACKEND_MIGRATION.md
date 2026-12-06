@@ -1,5 +1,9 @@
 # Backend migration: Nestar → Gamenix
 
+## Current order and payment integration — 2026-12-06
+
+Order System 2.0 uses the Petora-based PortOne V2 integration with a KakaoPay test channel. See [Order System 2.0](ORDER_SYSTEM_2.md) for the active lifecycle, fees, and verification. The direct KakaoPay sections below record retired implementations.
+
 ## Direct KakaoPay environment/domain recheck — 2026-11-02
 
 The running backend loaded the existing test settings after the last environment edit; the actual frontend and all callbacks use http://localhost:3000. A fresh official TEST ready call still returns HTTP400/-400 because the application issuing the dev key has no Web site domain registered. Minimal existing-file changes provide precise sanitized diagnostics and remove the UI's environment-based configured claim; same-order/TID/approval protections remain. No environment, order/stock/points/authentication or payment data changed. The user confirmed registering that origin, but a subsequent browser attempt still fails before a TID is issued. No inherited key override exists. The saved Web entry/key association needs verification in the issuing KakaoPay application; then complete the saved-order test. Current verification and file inventory: DIRECT_KAKAOPAY_MIGRATION.md and newest COMPLETED_TASKS entry. No completed real sandbox payment is claimed.

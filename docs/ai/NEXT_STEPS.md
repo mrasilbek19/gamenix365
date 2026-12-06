@@ -1,5 +1,9 @@
 # Next steps
 
+## Current sandbox verification — 2026-12-06
+
+Use the active [PortOne setup](../../../gamenix365-next/docs/KAKAOPAY_SETUP.md) for sandbox checkout and refund verification. See [Order System 2.0](ORDER_SYSTEM_2.md) for the database transaction checks that need a transaction-capable test instance. The older setup entries below are historical.
+
 ## Current external blocker reconfirmed — 2026-11-02
 
 The latest runtime and real provider request reconfirm http://localhost:3000 as the exact callback origin and HTTP400/-400 as missing Web registration. Backend restart/environment loading is already verified. Add http://localhost:3000 under the KakaoPay application issuing the existing Secret key(dev) → Platform → Web → Site domains; save, refresh the existing saved order and retry Pay with KakaoPay. The user confirmed saving the origin but then reported the same rejection; the latest saved attempt still has no TID. There is no inherited key override. No authenticated console access is available to verify whether the persistent Web entry and existing dev key belong to the same KakaoPay application. Privately check that association at developers.kakaopay.com and confirm the entry remains after reload; if correct, contact KakaoPay support about the continuing HTTP400/-400 no-domain response. Stop external payment testing at this blocker; do not bypass validation, generate a token/QR or claim success. Then verify the actual official checkout, provider TEST completion, real pg_token callback, backend approval/capture, refresh and duplicate protection. Precise errors and neutral UI wording are installed; details are in DIRECT_KAKAOPAY_MIGRATION.md.

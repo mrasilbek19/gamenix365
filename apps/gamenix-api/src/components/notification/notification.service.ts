@@ -17,16 +17,7 @@ export class NotificationService {
         private readonly socketGateway: SocketGateway,
     ) {}
 
-    /** EMISSION **/
-
-    /**
-     * Called by the services that own the underlying event (shop, order, event),
-     * never by a resolver.
-     *
-     * A notification is a side effect: if writing it fails, the business operation
-     * that triggered it must still succeed. So this swallows its own errors and
-     * reports success as a boolean instead of throwing into the caller.
-     */
+    // Notification failures must not fail the business operation that triggered them.
     public async createNotification(input: NotificationInput): Promise<boolean> {
         // Nobody should be notified about their own action.
         if (input.authorId && String(input.authorId) === String(input.receiverId)) return false;
@@ -40,8 +31,6 @@ export class NotificationService {
             return false;
         }
     }
-
-    /** QUERIES **/
 
     public async getNotifications(receiverId: Types.ObjectId, input: NotificationsInquiry): Promise<Notifications> {
         receiverId = shapeIntoMongoObjectId(receiverId);
@@ -73,8 +62,6 @@ export class NotificationService {
             ])
             .exec();
 
-        // An empty inbox is a normal state, not an error — unlike the older list
-        // queries here, this returns an empty list rather than throwing.
         return result[0] ?? { list: [], metaCounter: [] };
     }
 
@@ -84,8 +71,6 @@ export class NotificationService {
             .countDocuments({ receiverId: receiverId, notificationStatus: NotificationStatus.WAIT })
             .exec();
     }
-
-    /** MUTATIONS **/
 
     public async updateNotification(receiverId: Types.ObjectId, input: NotificationUpdate): Promise<Notification> {
         receiverId = shapeIntoMongoObjectId(receiverId);

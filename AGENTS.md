@@ -37,6 +37,8 @@ Use those files as the source of truth for AI Agent related migration history, a
 
 ## Nestar style
 
+Use direct resolver or controller, service, and model calls. Share repeated logic where it removes real duplication. Keep authorization, transaction boundaries, and compatibility checks with the feature that needs them.
+
 - Work directly on `modification`. Create another branch only with the user's permission.
 - Follow Nestar's naming and match adjacent code. Keep imports, properties, declarations and methods in their existing order.
 - Use single quotes in JavaScript and TypeScript, semicolons, trailing commas where supported and a 120-column formatting target.
