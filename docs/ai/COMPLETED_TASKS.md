@@ -1,5 +1,19 @@
 # Completed tasks and evidence ledger
 
+## Project stabilization — 2026-12-06
+
+API and batch now select explicit, distinct development, staging, production and test MongoDB targets. The existing private local env files were preserved. Their development and production URI collision now stops normal startup before the connection opens. The backend README covers Atlas-scoped credentials, a local replica set, payment indexes, Google and SMTP.
+
+Privileged requests resolve current member status and roles through the existing Nest guards. Pending shops retain inbox access while awaiting approval. Authenticated socket chat and private notification delivery also check current member status. The original shop/order owner filters remain. ADMIN FAQ and notice publishing and private inquiry replies use direct Nest resolver/service/model calls and the existing support pages. The obsolete single-file uploader was removed after the consumer check. The retained multipart operation passed a real isolated upload. The two HTTP smoke tests exercise the real controllers without booting the database or schedulers.
+
+A signed PortOne TEST webhook now retrieves authoritative payment evidence and reuses order confirmation/refund processing after the buyer closes checkout. Existing provider binding, idempotency, stock and points transactions remain. Production payments remain disabled. The frontend removes support placeholders, stale styles and scroll handlers, duplicate session restoration and catalog result state, the empty Apollo error branch and unused read fields. Two unused frontend transport dependencies and the backend's direct Socket.IO dependency were removed.
+
+Verification: both backend typechecks and builds, frontend typecheck and clean production build, 362 backend tests including four on the local replica set, both HTTP smoke tests, eight frontend regression scripts, and all 82 frontend GraphQL documents passed. The real isolated Nest/MongoDB acceptance exercised registrations and approval, two shop boundaries, order replay, checkout retry, amount mismatch, signed webhook replay, stock and points, fulfillment, review, notifications, refund reversal and two purchases contending for the last item. Provider HTTP responses were fixtures. Chrome exercised persisted orders, catalog, FAQ publishing, public notice, inquiry submission and private replies on the final build. Real merchant payment and refunds, live Google and SMTP remain unverified.
+
+The same 20-gate audit moves from 15/20 to 17/20 (75% to 85%). Database/order integration and the reproducible local demo setup each move from half to full credit. ADMIN support moves from zero to full. Payment and Google/mail gates retain partial credit. The Next.js and Node upgrade proposal awaits approval. Remaining security work includes stricter CORS, richer upload content validation and WebSocket origin/token transport policy.
+
+Backend commits: `5719940`, `2881bae`, `1e52a6a`, `ce2360b`, `915c663`, `ae34d4f`, `a91e9a2`, `bd9ecd5`, `b02112e`. Frontend commits: `f4b5041`, `d5ec41c`, `357624d`, `985bb1b`.
+
 ## Nestar-style simplification — 2026-12-06
 
 Reviewed both Gamenix trees against the original Nestar backend and frontend. The backend continues to use Nest modules, explicit GraphQL DTOs and resolver-to-service calls. The storefront keeps the Pages Router, Apollo, Material UI and SCSS. Petora was the reference for the existing provider integration, and Perfumia remains a reference for the older order screens.
