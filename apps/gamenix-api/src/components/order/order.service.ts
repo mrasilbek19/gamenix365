@@ -698,16 +698,22 @@ export class OrderService {
         const payment = await this.paymentService.inspectOrderPayment(order);
         const manager = manage && [MemberType.SHOP, MemberType.ADMIN].includes(actor.memberType);
         const lifecycleStatus = this.lifecycleStatus(order);
-        const paymentStatus =
-            payment.status === PaymentStatus.CANCELLED
-                ? PaymentStatus.REFUNDED
-                : payment.status === 'NOT_STARTED' || payment.status === PaymentStatus.READY
-                  ? requiresKakaoPayPayment(order) && lifecycleStatus === OrderStatus.PLACED
-                      ? PaymentStatus.UNPAID
-                      : undefined
-                  : payment.status === 'REVIEW_REQUIRED'
-                    ? undefined
-                    : (payment.status as PaymentStatus);
+        let paymentStatus: PaymentStatus | undefined;
+        switch (payment.status) {
+            case PaymentStatus.CANCELLED:
+                paymentStatus = PaymentStatus.REFUNDED;
+                break;
+            case 'NOT_STARTED':
+            case PaymentStatus.READY:
+                if (lifecycleStatus === OrderStatus.PLACED && requiresKakaoPayPayment(order)) {
+                    paymentStatus = PaymentStatus.UNPAID;
+                }
+                break;
+            case 'REVIEW_REQUIRED':
+                break;
+            default:
+                paymentStatus = payment.status as PaymentStatus;
+        }
         const active = actor.memberStatus === MemberStatus.ACTIVE;
         const beforeShipping = this.canCancelOrder(order);
         const unpaidCancellation = !order.paymentOpenedAt && payment.status === 'NOT_STARTED';
