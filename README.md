@@ -1,99 +1,69 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Gamenix365 API and batch
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Gamenix365 is a NestJS/Apollo marketplace. The API handles accounts, products, orders, fulfillment and community. The batch app recomputes rankings. [Order System 2.0](docs/ai/ORDER_SYSTEM_2.md) documents the lifecycle.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master" target="_blank"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#9" alt="Coverage" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Isolate MongoDB before running the app
 
-## Description
+API and batch use the same settings in `.env` or the host's secret configuration. Include an explicit, distinct database name in each URI. The application refuses missing targets and reused database names before it connects. Keep production credentials off development machines and CI runners.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+| `NODE_ENV` | URI variable | Example database name |
+|---|---|---|
+| omitted or `development` | `MONGO_DEV` | `gamenix_dev` |
+| `staging` | `MONGO_STAGING` | `gamenix_staging` |
+| `production` | `MONGO_PROD` | `gamenix_prod` |
+| `test` | `MONGO_TEST` | `gamenix_test` |
 
-## Project setup
+### MongoDB Atlas staging
 
-```bash
-$ npm install
+1. In Atlas, create a separate project and choose **Database → Create**. Create a staging cluster with replica-set transaction support.
+2. In **Security → Database Access**, create a staging database user. Grant `readWrite` for `gamenix_staging` only. Create a different user for development if you host development in Atlas.
+3. In **Security → Network Access**, allow the staging host's outbound IP and any development IP that needs access.
+4. In **Database → Connect → Drivers**, copy the URI and put `/gamenix_staging` before the query string. Replace the password placeholder privately. Store the URI as `MONGO_STAGING` on the staging backend. Use the same process with a distinct name and separate credentials for `MONGO_DEV` if needed.
+5. Set a staging-only `SECRET_TOKEN` and `PORT_API=3007`. Start the API with `NODE_ENV=staging`. Keep the staging uploads directory separate.
+6. For fresh sandbox payment databases, create these indexes in **the staging database** before opening checkout. The app checks both indexes and does not create payment indexes automatically.
+
+```javascript
+db.kakaoPayPayments.createIndex({ orderId: 1 }, { unique: true, name: 'kakao_order_unique' })
+db.kakaoPayPayments.createIndex({ paymentId: 1 }, { unique: true, name: 'kakao_payment_unique' })
 ```
 
-## Compile and run the project
+[Atlas driver connection instructions](https://www.mongodb.com/docs/atlas/driver-connection/)
+
+### Local transactions
+
+With MongoDB and `mongosh` installed, start a dedicated local replica set. In the commands below, use a new directory owned by your user.
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+mkdir -p /tmp/gamenix-local-replica-data
+mongod --dbpath /tmp/gamenix-local-replica-data --bind_ip 127.0.0.1 --port 27018 --replSet gamenixDev
 ```
 
-## Run tests
+In a second terminal:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+mongosh --port 27018 --eval 'rs.initiate({_id:"gamenixDev",members:[{_id:0,host:"127.0.0.1:27018"}]})'
 ```
 
-## Deployment
+Set `MONGO_DEV=mongodb://127.0.0.1:27018/gamenix_dev?replicaSet=gamenixDev` in the private backend environment. Store the replica data outside Git. See [.env.example](.env.example) for the remaining keys.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Run and verify
 
 ```bash
-$ npm install -g mau
-$ mau deploy
+npm run start:dev
+npm run start:dev:batch
+npx tsc -p apps/gamenix-api/tsconfig.app.json --noEmit
+npx tsc -p apps/gamenix-batch/tsconfig.app.json --noEmit
+npx nest build gamenix-api
+npx nest build gamenix-batch
+npm test -- --runInBand
+npm run test:e2e -- --runInBand
+npx jest --runInBand --config apps/gamenix-batch/test/jest-e2e.json
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+The HTTP smoke tests exercise the actual controllers without MongoDB. The member integration suite uses `MEMBER_TEST_MONGO_URI` only when set. Point it at a disposable local replica set. It creates and drops a randomly named test database. Run payment acceptance using a fresh KRW test order and a verified KakaoPay TEST channel. [Payment setup](../gamenix365-next/docs/KAKAOPAY_SETUP.md)
 
-## Resources
+## Google and SMTP
 
-Check out a few resources that may come in handy when working with NestJS:
+In Google Cloud Console, open **Google Auth Platform → Branding** and configure the app. Set the audience and add test users if the app is in testing. Under **Clients**, create a **Web application** client and add each frontend's exact scheme, host and port under **Authorized JavaScript origins**. For local development include `http://localhost` and `http://localhost:3000`. Put the same client ID in backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. Rebuild the frontend when its public variables change. The existing flow verifies ID tokens and only needs the client ID. [Google setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Use your email provider's SMTP credentials and verify a sender mailbox or domain in that provider. Set `SMTP_HOST`, `SMTP_PORT` (usually 587 for STARTTLS or 465 for implicit TLS), `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` to the verified sender. Use test email addresses for a password reset and a staging invoice. [Nodemailer SMTP options](https://nodemailer.com/smtp.html)
