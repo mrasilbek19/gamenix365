@@ -16,6 +16,8 @@ const MemberSchema = new Schema(
             default: MemberStatus.ACTIVE,
         },
 
+        sessionVersion: { type: Number, default: 0 },
+
         memberAuthType: {
             type: String,
             enum: MemberAuthType,

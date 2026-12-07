@@ -16,11 +16,11 @@ describe('Current member authorization', () => {
     let request: { headers: { authorization?: string }; body: { authMember?: { memberType: MemberType } } };
     let context: ExecutionContextHost;
 
-    const currentMember = (memberType: MemberType, memberStatus: MemberStatus) => {
+    const currentMember = (memberType: MemberType, memberStatus: MemberStatus, sessionVersion = 0) => {
         findOne.mockReturnValue({
             select: jest.fn().mockReturnThis(),
             lean: jest.fn().mockReturnThis(),
-            exec: async () => ({ _id: id, memberType, memberStatus }),
+            exec: async () => ({ _id: id, memberType, memberStatus, sessionVersion }),
         });
     };
 
@@ -52,6 +52,11 @@ describe('Current member authorization', () => {
     it.each([MemberStatus.BLOCK, MemberStatus.DELETE, MemberStatus.PENDING])('denies %s accounts', async (status) => {
         currentMember(MemberType.ADMIN, status);
         await expect(authGuard.canActivate(context)).rejects.toThrow();
+    });
+
+    it('rejects an otherwise valid token after server-side session invalidation', async () => {
+        currentMember(MemberType.ADMIN, MemberStatus.ACTIVE, 1);
+        await expect(guard.canActivate(context)).rejects.toThrow();
     });
 
     it('denies missing accounts', async () => {

@@ -103,7 +103,7 @@ describe('Google identity verification and Gamenix accounts', () => {
         expect(jwt).not.toHaveProperty('googleSubject');
         expect(jwt).not.toHaveProperty('memberEmail');
         expect(jwt).not.toHaveProperty('memberPassword');
-        expect(new MemberResolver(service).memberPhone(result)).toBe('');
+        expect(new MemberResolver(service, auth).memberPhone(result)).toBe('');
     });
     it('finds returning identity by sub even when its Google email changes', async () => {
         const existing = {

@@ -12,10 +12,10 @@ import { SocketModule } from './socket/socket.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot(),
+    ConfigModule.forRoot({ ignoreEnvFile: process.env.NODE_ENV === 'test' }),
     GraphQLModule.forRoot({
       driver: ApolloDriver,
-      playgroung: true,
+      playground: process.env.NODE_ENV === 'development',
       uploads: false,
       autoSchemaFile: true,
       formatError: (error: T) => {

@@ -6,6 +6,8 @@ import { MeFollowed } from '../follow/follow';
 
 @ObjectType()
 export class Member {
+    sessionVersion?: number;
+
     @Field(() => String)
     _id: ObjectId;
 

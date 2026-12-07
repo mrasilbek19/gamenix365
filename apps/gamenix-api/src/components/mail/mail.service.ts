@@ -10,10 +10,27 @@ export class MailService {
 
     private getTransporter(): nodemailer.Transporter {
         if (!this.transporter) {
+            const host = process.env.SMTP_HOST?.trim();
+            const port = Number(process.env.SMTP_PORT ?? 587);
+            if (
+                !host ||
+                !process.env.SMTP_USER ||
+                !process.env.SMTP_PASS ||
+                !process.env.MAIL_FROM ||
+                !Number.isInteger(port) ||
+                port < 1 ||
+                port > 65535
+            ) {
+                throw new Error('SMTP is not configured.');
+            }
             this.transporter = nodemailer.createTransport({
-                host: process.env.SMTP_HOST,
-                port: Number(process.env.SMTP_PORT ?? 587),
-                secure: Number(process.env.SMTP_PORT) === 465,
+                host,
+                port,
+                secure: port === 465,
+                requireTLS: port !== 465,
+                connectionTimeout: 10_000,
+                greetingTimeout: 10_000,
+                socketTimeout: 15_000,
                 auth: {
                     user: process.env.SMTP_USER,
                     pass: process.env.SMTP_PASS,

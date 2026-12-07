@@ -258,7 +258,7 @@ describe('Member shop name service boundaries', () => {
         await service.updateMemberByAdmin({ _id: userId as any, memberType: MemberType.SHOP, shopName: ' New Store ' });
         expect(members.findOneAndUpdate).toHaveBeenCalledWith(
             { _id: userId },
-            { _id: userId, memberType: MemberType.SHOP, shopName: 'New Store' },
+            { _id: userId, memberType: MemberType.SHOP, shopName: 'New Store', $inc: { sessionVersion: 1 } },
             { new: true, runValidators: true },
         );
     });
@@ -279,7 +279,7 @@ describe('Member shop name service boundaries', () => {
             await service.updateMemberByAdmin({ _id: ownerId as any, memberType });
             expect(members.findOneAndUpdate).toHaveBeenCalledWith(
                 { _id: ownerId },
-                { _id: ownerId, memberType, $unset: { shopName: 1 } },
+                { _id: ownerId, memberType, $unset: { shopName: 1 }, $inc: { sessionVersion: 1 } },
                 { new: true, runValidators: true },
             );
         },

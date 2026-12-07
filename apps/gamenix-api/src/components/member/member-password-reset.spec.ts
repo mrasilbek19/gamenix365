@@ -53,6 +53,15 @@ describe('Petora password recovery adapted to Gamenix', () => {
     it('uses the copied SMTP mail implementation and escapes reset content without sending mail', async () => {
         const sendMail = jest.fn().mockResolvedValue({});
         const transport = jest.spyOn(nodemailer, 'createTransport').mockReturnValue({ sendMail } as any);
+        const env = process.env;
+        process.env = {
+            ...env,
+            SMTP_HOST: 'smtp.example.test',
+            SMTP_PORT: '587',
+            SMTP_USER: 'fixture',
+            SMTP_PASS: 'fixture',
+            MAIL_FROM: 'smtp@example.test',
+        };
         try {
             await new MailService().sendPasswordResetCode('owner@example.test', '<img>&"', '012345', 3);
             expect(sendMail).toHaveBeenCalledTimes(1);
@@ -64,6 +73,7 @@ describe('Petora password recovery adapted to Gamenix', () => {
             expect(message.html).toContain('3 minutes');
             expect(message.subject).toContain('Password reset code');
         } finally {
+            process.env = env;
             transport.mockRestore();
         }
     });
@@ -199,7 +209,7 @@ describe('Petora password recovery adapted to Gamenix', () => {
                 memberEmail: 'owner@example.test',
                 memberPassword: 'stored-bcrypt-hash',
             }),
-            { memberPassword: 'hashed-password' },
+            { $set: { memberPassword: 'hashed-password' }, $inc: { sessionVersion: 1 } },
         );
         expect(resets.findOneAndUpdate.mock.calls[0][0].resetTokenHash).not.toBe(token);
     });

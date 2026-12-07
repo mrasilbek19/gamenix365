@@ -1,7 +1,6 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { Member } from '../../libs/dto/member/member';
-import { T } from '../../libs/types/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId, Types } from 'mongoose';
@@ -10,6 +9,8 @@ import { OAuth2Client, TokenPayload } from 'google-auth-library';
 import { isEmail } from 'class-validator';
 import { Message } from '../../libs/enums/common.enum';
 import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
+
+export type SessionMember = Member & { exp?: number; sessionVersion?: number };
 
 @Injectable()
 export class AuthService {
@@ -62,34 +63,62 @@ export class AuthService {
     }
 
     public async createToken(member: Member): Promise<string> {
-        const payload: T = {};
-        Object.keys(member['_doc'] ? member['_doc'] : member).map((ele) => {
-            payload[`${ele}`] = member[`${ele}`];
-        });
-        delete payload.memberPassword;
-        delete payload.googleSubject;
-        delete payload.memberEmail;
-        delete payload.memberEmailVerified;
-        delete payload.memberEmailVersion;
-        delete payload.emailVerificationRequestedAt;
-        delete payload.emailVerificationWindowStart;
-        delete payload.emailVerificationRequests;
-        delete payload.passwordResetRequestedAt;
-        delete payload.passwordResetWindowStart;
-        delete payload.passwordResetRequests;
-        return await this.jwtService.signAsync(payload);
+        const payload = {
+            _id: member._id,
+            memberType: member.memberType,
+            memberStatus: member.memberStatus,
+            memberAuthType: member.memberAuthType,
+            memberPhone: member.memberPhone,
+            memberNick: member.memberNick,
+            shopName: member.shopName,
+            memberFullName: member.memberFullName,
+            memberImage: member.memberImage,
+            memberAddress: member.memberAddress,
+            memberDesc: member.memberDesc,
+            memberProducts: member.memberProducts,
+            memberRank: member.memberRank,
+            memberArticles: member.memberArticles,
+            memberPoints: member.memberPoints,
+            memberLikes: member.memberLikes,
+            memberViews: member.memberViews,
+            memberWarnings: member.memberWarnings,
+            memberBlocks: member.memberBlocks,
+            sessionVersion: member.sessionVersion ?? 0,
+        };
+        return this.jwtService.signAsync(payload, { expiresIn: '30d' });
     }
 
-    public async authenticateMember(token: string, allowPendingShop = false): Promise<Member & { exp?: number }> {
+    public async authenticateMember(token: string, allowPendingShop = false): Promise<SessionMember> {
         const claims = await this.verifyToken(token);
-        const member = await this.getSessionMember(claims._id, allowPendingShop);
-        return { ...member, exp: claims.exp };
+        return this.refreshSession(claims, allowPendingShop);
+    }
+
+    public async refreshSession(session: SessionMember, allowPendingShop = false): Promise<SessionMember> {
+        const member = await this.getSessionMember(session._id, allowPendingShop);
+        if (
+            (member.sessionVersion ?? 0) !== (session.sessionVersion ?? 0) ||
+            !session.exp ||
+            session.exp * 1000 <= Date.now()
+        ) {
+            throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
+        }
+        return { ...member, exp: session.exp };
+    }
+
+    public async revokeSessions(memberId: ObjectId, sessionVersion = 0): Promise<boolean> {
+        await this.memberModel
+            .updateOne(
+                { _id: memberId, sessionVersion: sessionVersion || { $in: [0, null] } },
+                { $inc: { sessionVersion: 1 } },
+            )
+            .exec();
+        return true;
     }
 
     public async getSessionMember(memberId: ObjectId | Types.ObjectId, allowPendingShop = false): Promise<Member> {
         const member = await this.memberModel
             .findOne({ _id: memberId, deletedAt: null })
-            .select('_id memberType memberStatus memberNick memberImage')
+            .select('_id memberType memberStatus memberNick memberImage sessionVersion')
             .lean()
             .exec();
         if (
@@ -106,7 +135,7 @@ export class AuthService {
         return member;
     }
 
-    public async verifyToken(token: string): Promise<Member & { exp?: number }> {
+    public async verifyToken(token: string): Promise<SessionMember> {
         try {
             const member = await this.jwtService.verifyAsync(token);
             if (!/^[a-f\d]{24}$/i.test(String(member._id))) throw new Error('Invalid member id');

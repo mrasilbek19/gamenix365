@@ -1,6 +1,7 @@
 import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { MemberService } from './member.service';
-import { BadRequestException, UseGuards } from '@nestjs/common';
+import { AuthService, SessionMember } from '../auth/auth.service';
+import { BadRequestException, SetMetadata, UseGuards } from '@nestjs/common';
 import {
     AgentsInquiry,
     GoogleLoginInput,
@@ -19,16 +20,20 @@ import { MemberType } from '../../libs/enums/member.enum';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { MemberUpdate } from '../../libs/dto/member/member.update';
-import { getSerialForImage, shapeIntoMongoObjectId, validMimeTypes } from '../../libs/config';
+import { shapeIntoMongoObjectId } from '../../libs/config';
 import { WithoutGuard } from '../auth/guards/without.guard';
 import { Message } from '../../libs/enums/common.enum';
 import { GraphQLUpload, FileUpload } from 'graphql-upload';
-import { createWriteStream } from 'fs';
-import { mkdir } from 'fs/promises';
+import { randomUUID } from 'crypto';
+import { mkdir, open, unlink } from 'fs/promises';
+import { imageExtension, uploadMaxBytes, uploadMaxFiles } from '../../libs/uploads';
 
 @Resolver(() => Member)
 export class MemberResolver {
-    constructor(private readonly memberService: MemberService) {}
+    constructor(
+        private readonly memberService: MemberService,
+        private readonly authService: AuthService,
+    ) {}
 
     // Applies to every Member result, including members loaded through aggregation lookups.
     @ResolveField(() => String, { nullable: true })
@@ -101,6 +106,13 @@ export class MemberResolver {
     }
 
     @UseGuards(AuthGuard)
+    @Mutation(() => Boolean)
+    @SetMetadata('allowPendingShop', true)
+    public revokeSessions(@AuthMember() member: SessionMember): Promise<boolean> {
+        return this.authService.revokeSessions(member._id, member.sessionVersion);
+    }
+
+    @UseGuards(AuthGuard)
     @Query(() => String)
     public async checkAuth(@AuthMember('memberNick') memberNick: string): Promise<string> {
         console.log('Query: checkAuth');
@@ -162,52 +174,46 @@ export class MemberResolver {
         return this.memberService.updateMemberByAdmin(input);
     }
 
-    private async prepareUploadTarget(target: String): Promise<void> {
-        if (!['member', 'article', 'property', 'product', 'event'].includes(String(target))) {
-            throw new Error('Invalid upload target');
-        }
-        await mkdir(`uploads/${target}`, { recursive: true });
-    }
-
-    /* Uploader */
-
     @UseGuards(AuthGuard)
-    @Mutation((returns) => [String])
+    @Mutation(() => [String])
     public async imagesUploader(
-        @Args('files', { type: () => [GraphQLUpload] })
-        files: Promise<FileUpload>[],
-        @Args('target') target: String,
+        @Args('files', { type: () => [GraphQLUpload] }) files: Promise<FileUpload>[],
+        @Args('target') target: string,
     ): Promise<string[]> {
-        console.log('Mutation: imagesUploader');
+        if (!['member', 'article', 'property', 'product', 'event'].includes(target)) {
+            throw new BadRequestException('Invalid upload target');
+        }
+        if (!files.length || files.length > uploadMaxFiles) throw new BadRequestException('Invalid upload count');
 
-        await this.prepareUploadTarget(target);
-        const uploadedImages = [];
-        const promisedList = files.map(async (img: Promise<FileUpload>, index: number): Promise<Promise<void>> => {
-            try {
-                const { filename, mimetype, createReadStream } = await img;
-
-                const validMime = validMimeTypes.includes(mimetype);
-                if (!validMime) throw new Error(Message.PROVIDE_ALLOWED_FORMAT);
-
-                const imageName = getSerialForImage(filename);
-                const url = `uploads/${target}/${imageName}`;
-                const stream = createReadStream();
-
-                const result = await new Promise((resolve, reject) => {
-                    stream
-                        .pipe(createWriteStream(url))
-                        .on('finish', () => resolve(true))
-                        .on('error', () => reject(false));
-                });
-                if (!result) throw new Error(Message.UPLOAD_FAILED);
-
-                uploadedImages[index] = url;
-            } catch (err) {
-                console.log('Error, file missing!');
+        const directory = `uploads/${target}`;
+        await mkdir(directory, { recursive: true });
+        const paths: string[] = [];
+        try {
+            for (const file of files) {
+                const { createReadStream } = await file;
+                const chunks: Buffer[] = [];
+                let bytes = 0;
+                for await (const chunk of createReadStream()) {
+                    bytes += chunk.length;
+                    if (bytes > uploadMaxBytes) throw new BadRequestException('Image exceeds the size limit');
+                    chunks.push(chunk);
+                }
+                const image = Buffer.concat(chunks, bytes);
+                const extension = imageExtension(image);
+                if (!extension) throw new BadRequestException(Message.PROVIDE_ALLOWED_FORMAT);
+                const path = `${directory}/${randomUUID()}.${extension}`;
+                const output = await open(path, 'wx');
+                paths.push(path);
+                try {
+                    await output.writeFile(image);
+                } finally {
+                    await output.close();
+                }
             }
-        });
-
-        await Promise.all(promisedList);
-        return uploadedImages;
+            return paths;
+        } catch (error) {
+            await Promise.allSettled(paths.map((path) => unlink(path)));
+            throw error;
+        }
     }
 }

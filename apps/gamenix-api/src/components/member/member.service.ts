@@ -274,7 +274,7 @@ export class MemberService {
                     memberPassword: reset.passwordSnapshot,
                     ...resetMember,
                 },
-                { memberPassword: memberPassword },
+                { $set: { memberPassword }, $inc: { sessionVersion: 1 } },
             )
             .exec();
         if (!result.matchedCount) throw new InternalServerErrorException(Message.UPDATE_FAILED);
@@ -313,8 +313,9 @@ export class MemberService {
             }
             input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         }
+        const update = { ...input, ...(input.memberPassword !== undefined && { $inc: { sessionVersion: 1 } }) };
         const result: Member = await this.memberModel
-            .findOneAndUpdate(search, input, { new: true, runValidators: true })
+            .findOneAndUpdate(search, update, { new: true, runValidators: true })
             .exec()
             .catch((err) => {
                 if (err.code === 11000 && (err.keyPattern?.memberEmail || err.keyValue?.memberEmail)) {
@@ -502,6 +503,10 @@ export class MemberService {
             input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         }
         const update: T = { ...input };
+        if (input.memberPassword !== undefined || input.memberType !== undefined ||
+            input.memberStatus === MemberStatus.BLOCK || input.memberStatus === MemberStatus.DELETE) {
+            update.$inc = { sessionVersion: 1 };
+        }
         if (input.memberType !== undefined && input.memberType !== MemberType.SHOP) {
             update.$unset = { shopName: 1 };
         }

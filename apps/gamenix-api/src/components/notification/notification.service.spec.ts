@@ -212,7 +212,7 @@ describe('Petora recipient-scoped socket delivery', () => {
     const client = (readyState: number = WebSocket.OPEN) => ({ readyState, send: jest.fn() });
 
     it('delivers to all open recipient tabs, excluding other users, guests and expired sessions', async () => {
-        const gateway = new SocketGateway({ getSessionMember: jest.fn().mockResolvedValue(recipient) } as any);
+        const gateway = new SocketGateway({ refreshSession: jest.fn().mockResolvedValue(recipient) } as any);
         const first = client(),
             second = client(),
             other = client(),
@@ -239,7 +239,7 @@ describe('Petora recipient-scoped socket delivery', () => {
     });
 
     it('continues delivery when one recipient connection fails', async () => {
-        const gateway = new SocketGateway({ getSessionMember: jest.fn().mockResolvedValue(recipient) } as any);
+        const gateway = new SocketGateway({ refreshSession: jest.fn().mockResolvedValue(recipient) } as any);
         const first = client(),
             second = client();
         first.send.mockImplementation(() => {
@@ -255,7 +255,7 @@ describe('Petora recipient-scoped socket delivery', () => {
 
     it('keeps credentials and personal details out of public presence, chat and history', async () => {
         const gateway = new SocketGateway({
-            getSessionMember: jest.fn().mockResolvedValue(recipient),
+            refreshSession: jest.fn().mockResolvedValue(recipient),
             authenticateMember: jest.fn().mockResolvedValue({
                 ...recipient,
                 memberEmail: 'private@example.test',
@@ -269,7 +269,8 @@ describe('Petora recipient-scoped socket delivery', () => {
         gateway.server = { clients: new Set([tab]) } as any;
         const log = jest.spyOn(console, 'log').mockImplementation(() => {});
         try {
-            await gateway.handleConnection(tab as any, { url: '/?token=private-token' });
+            gateway.handleConnection(tab as any, { headers: { origin: 'http://localhost:3000' } } as any);
+            await gateway.authenticate(tab as any, 'private-token');
             await gateway.handleMessage(tab as any, 'Hello');
             gateway.handleDisconnect(tab as any);
             const payload = JSON.stringify(tab.send.mock.calls) + JSON.stringify((gateway as any).messagesList);

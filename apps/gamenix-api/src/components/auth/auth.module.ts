@@ -10,7 +10,7 @@ import MemberSchema from '../../schemas/Member.model';
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: process.env.SECRET_TOKEN,
-        signOptions: { algorithm: 'HS256', expiresIn: '30d' },
+        signOptions: { algorithm: 'HS256' },
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),

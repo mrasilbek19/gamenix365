@@ -2,9 +2,10 @@ import { Logger } from '@nestjs/common';
 import { OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'ws';
 import * as WebSocket from 'ws';
-import { AuthService } from '../components/auth/auth.service';
+import { AuthService, SessionMember } from '../components/auth/auth.service';
 import { Member } from '../libs/dto/member/member';
-import * as url from 'url';
+import { IncomingMessage } from 'http';
+import { browserOrigins } from '../libs/browser-origins';
 import { Types } from 'mongoose';
 import { Notification } from '../libs/dto/notification/notification';
 
@@ -23,11 +24,11 @@ interface InfoPayload {
   action: string;
 }
 
-@WebSocketGateway({ transports: ['websocket'], secure: false })
+@WebSocketGateway({ maxPayload: 8192 })
 export class SocketGateway implements OnGatewayInit {
   private logger: Logger = new Logger('SocketEventsGateway');
   private summaryClient: number = 0;
-  private clientsAuthMap = new Map<WebSocket, Member & { exp?: number }>();
+  private clientsAuthMap = new Map<WebSocket, SessionMember | null>();
   private messagesList: MessagePayload[] = [];
 
   constructor(private authService: AuthService) {}
@@ -39,33 +40,30 @@ export class SocketGateway implements OnGatewayInit {
     this.logger.verbose(`WebSocket Server Initialized & total [${this.summaryClient}]`);
   }
 
-  public async handleConnection(client: WebSocket, req: any) {
-    const { token } = url.parse(req.url, true).query;
-    let authMember: (Member & { exp?: number }) | null = null;
-    if (token) {
-      try {
-        if (typeof token !== 'string') throw new Error('Invalid token');
-        authMember = await this.authService.authenticateMember(token, true);
-      } catch {
-        client.close(1008);
-        return;
-      }
+  public handleConnection(client: WebSocket, request: IncomingMessage) {
+    if (!browserOrigins().includes(request.headers.origin ?? '')) {
+      client.close(1008);
+      return;
     }
-    if (client.readyState !== WebSocket.OPEN) return;
+
     this.summaryClient++;
-    this.clientsAuthMap.set(client, authMember);
-
-    const clientNick: string = authMember?.memberNick ?? 'Guest';
-    this.logger.verbose(`Connection [${clientNick}] & total [${this.summaryClient}]`);
-
-    const infoMsg: InfoPayload = {
-      event: 'info',
-      totalClients: this.summaryClient,
-      memberData: this.publicMember(authMember),
-      action: 'joined',
-    };
-    this.emitMessage(infoMsg);
+    this.clientsAuthMap.set(client, null);
+    this.emitMessage({ event: 'info', totalClients: this.summaryClient, memberData: null, action: 'joined' });
     client.send(JSON.stringify({ event: 'getMessages', list: this.messagesList }));
+  }
+
+  @SubscribeMessage('authenticate')
+  public async authenticate(client: WebSocket, token: unknown): Promise<void> {
+    if (!this.clientsAuthMap.has(client) || this.clientsAuthMap.get(client)) return;
+    try {
+      if (typeof token !== 'string') throw new Error('Invalid session');
+      const member = await this.authService.authenticateMember(token, true);
+      if (client.readyState === WebSocket.OPEN && this.clientsAuthMap.get(client) === null) {
+        this.clientsAuthMap.set(client, member);
+      }
+    } catch {
+      client.close(1008);
+    }
   }
 
   public handleDisconnect(client: WebSocket) {
@@ -94,8 +92,7 @@ export class SocketGateway implements OnGatewayInit {
     let member: Member | null = null;
     if (session) {
       try {
-        if (!session.exp || session.exp * 1000 <= Date.now()) throw new Error('Session expired');
-        member = await this.authService.getSessionMember(session._id, true);
+        member = await this.authService.refreshSession(session, true);
       } catch {
         client.close(1008);
         return;
@@ -149,9 +146,14 @@ export class SocketGateway implements OnGatewayInit {
     );
     if (!clients.length) return;
 
-    await this.authService.getSessionMember(receiverId, true);
     const payload = JSON.stringify({ event: 'notification', notification });
-    for (const [client] of clients) {
+    for (const [client, session] of clients) {
+      try {
+        await this.authService.refreshSession(session, true);
+      } catch {
+        client.close(1008);
+        continue;
+      }
       if (client.readyState !== WebSocket.OPEN) continue;
       try {
         client.send(payload, (error) => {
