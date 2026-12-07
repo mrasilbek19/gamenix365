@@ -63,3 +63,21 @@ ACCEPTANCE_MONGO_URI='mongodb://127.0.0.1:27018/?replicaSet=gamenixDev' npm run 
 ```
 
 The script requires an unauthenticated loopback replica set, creates a randomly named database, listens on an ephemeral local port, and drops only its own database. PortOne responses and signatures are fixtures. The test exercises real NestJS and MongoDB, including account approval, role isolation, failed preparation, checkout replay, last-item refund recovery, fulfillment, pickup, support, and session invalidation.
+
+## AI shopping assistant
+
+Create an OpenAI API key in the project you want billed. Set these variables in the private backend `gamenix365/.env` or the backend host’s secret manager, then restart the API:
+
+```dotenv
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-5.4-nano
+CHATBOT_MAX_TOKENS=200
+```
+
+The backend defaults to `gpt-5.4-nano` when `OPENAI_MODEL` is empty. It uses the Responses API and passes `CHATBOT_MAX_TOKENS` as `max_output_tokens`. The default is 200. Supply an integer of at least 16. A missing key leaves the assistant unavailable without affecting startup. No frontend environment changes are needed.
+
+Start both applications, sign in, open the shopping assistant, and ask “Recommend a gaming keyboard under ₩60,000.” If matching in-stock catalog records exist, the reply includes links and prices from MongoDB. Try a follow-up, then use **Clear conversation**. The dialog retains up to six messages in memory and clears on account changes. The authenticated API limits each user to ten requests per rolling minute on each backend process.
+
+The API sends recent message text and public names and prices for matching products to OpenAI with response storage disabled. It provides no order, payment, member, or write access to the model.
+
+[OpenAI quickstart](https://developers.openai.com/api/docs/quickstart) · [GPT-5.4 nano](https://developers.openai.com/api/docs/models/gpt-5.4-nano) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)

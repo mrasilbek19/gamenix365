@@ -13,7 +13,7 @@ import {
 } from '../../libs/dto/product/product.input';
 import { MemberService } from '../member/member.service';
 import { StatisticModifier, T } from '../../libs/types/common';
-import { ProductStatus } from '../../libs/enums/product.enum';
+import { ProductStatus, ProductType } from '../../libs/enums/product.enum';
 import { ViewGroup } from '../../libs/enums/view.enum';
 import { ViewService } from '../view/view.service';
 import { ProductUpdate } from '../../libs/dto/product/product.update';
@@ -181,6 +181,33 @@ export class ProductService {
         }
 
         return result[0];
+    }
+
+    public async getChatbotProducts(
+        types: ProductType[],
+        maxPrice?: number,
+        models: RegExp[] = [],
+    ): Promise<{ id: string; name: string; price: number }[]> {
+        const products = await this.productModel
+            .find({
+                currency: 'KRW',
+                productStatus: ProductStatus.PROCESS,
+                deletedAt: null,
+                productLeftCount: { $gt: 0 },
+                ...(types.length && { productType: { $in: types } }),
+                ...(models.length && { productName: { $in: models } }),
+                ...(maxPrice !== undefined && { productPrice: { $lte: maxPrice } }),
+            })
+            .select('productName productPrice')
+            .sort({ productPrice: 1, _id: 1 })
+            .limit(4)
+            .lean()
+            .exec();
+        return products.map(({ _id, productName, productPrice }) => ({
+            id: String(_id),
+            name: productName,
+            price: productPrice,
+        }));
     }
 
     private shapeMatchQuery(match: T, input: ProductsInquiry): void {

@@ -1,5 +1,11 @@
 # Completed tasks and evidence ledger
 
+## AI shopping assistant — 2026-12-07
+
+Connected the existing storefront dialog to an authenticated NestJS GraphQL mutation. The assistant uses the OpenAI Responses API with `gpt-5.4-nano` by default. The backend enforces 500 characters per user message, six messages per request, ten requests per authenticated user per rolling minute, and a configurable 200-token output default. ProductService provides up to four active in-stock KRW listings by category, budget, or explicitly named GPU model. The product cards use the database response directly. Model requests include no account or order data.
+
+The existing dialog now supports send, loading, error feedback, history, clear, and automatic scrolling. The isolated API and Chrome checks used real MongoDB catalog data with fixture OpenAI responses. The backend and frontend typechecks and builds passed. Configure the private OpenAI key to verify the live API. The current payment implementation remains sufficient for the portfolio scope. Live payment verification remains documented. See [environment setup](../ENVIRONMENT_SETUP.md#ai-shopping-assistant).
+
 ## Application-side completion — 2026-12-07
 
 PortOne checkout now checks provider evidence for the store’s KakaoPay TEST channel before presenting checkout. Failed preregistration leaves the same saved order retryable or cancellable before checkout is opened. Refund retry reads the provider first, reuses the same idempotency key, and checks the provider’s remaining refundable amount. If two captures compete for the last item, the winning transaction commits stock and points and the other verified capture enters the full refund path. Signed webhook retries continue pending recovery.
