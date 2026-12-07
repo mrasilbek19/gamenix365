@@ -21,11 +21,12 @@ Set backend secrets in the host secret manager or the local backend `.env`. Use 
 db.kakaoPayPayments.createIndex({ orderId: 1 }, { unique: true, name: 'kakao_order_unique' })
 db.kakaoPayPayments.createIndex({ paymentId: 1 }, { unique: true, name: 'kakao_payment_unique' })
 db.kakaoPayPayments.getIndexes()
-db.orders.getIndexes()
+db.order.getIndexes()
 db.members.getIndexes()
+db.passwordResets.getIndexes()
 ```
 
-The order schema declares the buyer/checkout-key uniqueness constraint. The member schema declares identity uniqueness, and the password-reset schema declares the expiry index. In a new staging database, verify that these exist after API initialization. Never build or synchronize indexes on production during acceptance.
+Checkout derives `order._id` from the buyer ID and checkout key and relies on MongoDB’s unique `_id_` index. Verify the `members` unique indexes for `memberNick`, `memberPhone`, `memberEmail`, and `googleSubject` and the `passwordResets.expiresAt` TTL index (`expireAfterSeconds: 0`) after API initialization. The email and Google indexes apply only to string values. Never build or synchronize indexes on production during acceptance.
 
 To verify separation, connect privately with each environment’s own URI. In `mongosh`, compare `db.getName()` and the cluster in Atlas. Check `db.runCommand({ connectionStatus: 1 }).authInfo.authenticatedUserRoles` for the database scope. A replica set returns `setName` from `db.adminCommand({ hello: 1 })`. A transaction-capable sharded deployment returns `msg: 'isdbgrid'`. A staging credential should receive an authorization error for a read of the production database. The application also rejects missing database names and collisions among its configured URIs before opening a connection.
 
