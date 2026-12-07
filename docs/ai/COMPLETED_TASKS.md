@@ -1,5 +1,13 @@
 # Completed tasks and evidence ledger
 
+## Responsive mobile storefront — 2026-12-07
+
+The mobile storefront now switches at the existing 800px breakpoint and updates as the viewport changes. It uses the existing Pages Router layouts, Material UI, SCSS, Apollo operations and cart. The mobile shell adds a compact header and Home, Shop, Cart, Orders and My Page navigation. The catalog adds compact category tabs and draft filters. Product details use a swipe gallery and fixed purchase controls. The same cart powers the mobile drawer and checkout editor. Customer orders retain the recorded delivery and pickup timelines. My Page adds account navigation and preferences. Community, events, SHOP, ADMIN and the shopping assistant use their existing routes and operations.
+
+The frontend build generated 91 pages, TypeScript and all eight frontend regression scripts passed, and 85 frontend GraphQL operations validated against the Nest schema. Chrome exercised 15 customer routes at 320, 360, 375, 390, 414, 430, 768, 1024 and 1440px with no page-level horizontal overflow. The 1440px homepage header, navigation, hero and product section bounds matched frontend baseline `02be3a7`. Chrome verified sign-in and registration, search and filtering, favorites, cart updates in checkout, order save and tracking, account preferences, community commenting, event registration and the mobile assistant. SHOP listing edits, pickup status changes and ADMIN shop approval were read back from the database. The Chrome tests used isolated MongoDB and fixture PortOne and OpenAI responses. Physical-device testing and live provider testing remain open. The storefront catalog does not currently supply a stock filter, list ratings, or a sales ranking. Product reviews remain in their existing views.
+
+Frontend commits on `modification` are `a010caa`, `5735e25` and `a184059`.
+
 ## AI shopping assistant — 2026-12-07
 
 Connected the existing storefront dialog to an authenticated NestJS GraphQL mutation. The assistant uses the OpenAI Responses API with `gpt-5.4-nano` by default. The backend enforces 500 characters per user message, six messages per request, ten requests per authenticated user per rolling minute, and a configurable 200-token output default. ProductService provides up to four active in-stock KRW listings by category, budget, or explicitly named GPU model. The product cards use the database response directly. Model requests include no account or order data.
