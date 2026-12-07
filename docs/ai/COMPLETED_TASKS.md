@@ -1,5 +1,13 @@
 # Completed tasks and evidence ledger
 
+## Gemini shopping assistant and responsive chat — 2026-12-07
+
+The existing authenticated `askChatbot` mutation uses Gemini 3.5 Flash-Lite for general advice. The backend caps output at 200 tokens, validates up to six messages and 500 characters per user message, and limits each account to five requests per rolling minute and 30 per rolling 24 hours per process. Product recommendations and bare-budget follow-ups use read-only catalog matches from ProductService. Missing credentials and provider failures return short customer messages. Backend logs record sanitized failure categories and HTTP status. See [environment setup](../ENVIRONMENT_SETUP.md#ai-shopping-assistant).
+
+The storefront uses a cyan sparkle launcher and assistant avatars, four suggested questions, a compact composer, and inline loading and error states. Frontend commit `f3e61b2` is on `modification`.
+
+API and batch TypeScript checks, the backend build, and 384 backend tests passed. Four opt-in database tests were skipped. The exact frontend mutation passed an authenticated Nest GraphQL fixture check covering guest rejection, missing key, a Gemini reply, and a catalog card. Frontend TypeScript and an isolated 91-page production build passed. Chrome verified the assistant with fixture responses at 1440×900, 390×844, 320×620 and 768×400. Live Gemini verification awaits a configured API key.
+
 ## Responsive mobile storefront — 2026-12-07
 
 The mobile storefront now switches at the existing 800px breakpoint and updates as the viewport changes. It uses the existing Pages Router layouts, Material UI, SCSS, Apollo operations and cart. The mobile shell adds a compact header and Home, Shop, Cart, Orders and My Page navigation. The catalog adds compact category tabs and draft filters. Product details use a swipe gallery and fixed purchase controls. The same cart powers the mobile drawer and checkout editor. Customer orders retain the recorded delivery and pickup timelines. My Page adds account navigation and preferences. Community, events, SHOP, ADMIN and the shopping assistant use their existing routes and operations.

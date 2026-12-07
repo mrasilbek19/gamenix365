@@ -66,18 +66,18 @@ The script requires an unauthenticated loopback replica set, creates a randomly 
 
 ## AI shopping assistant
 
-Create an OpenAI API key in the project you want billed. Set these variables in the private backend `gamenix365/.env` or the backend host’s secret manager, then restart the API:
+Create a Gemini key for a free-tier project in [Google AI Studio](https://aistudio.google.com/apikey). Paste it after `GEMINI_API_KEY=` in the backend's private `gamenix365/.env`, or set it in the backend host's secret manager. The example file leaves the key blank. Gemini 3.5 Flash-Lite has free-tier standard input and output. [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 ```dotenv
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-5.4-nano
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
 CHATBOT_MAX_TOKENS=200
 ```
 
-The backend defaults to `gpt-5.4-nano` when `OPENAI_MODEL` is empty. It uses the Responses API and passes `CHATBOT_MAX_TOKENS` as `max_output_tokens`. The default is 200. Supply an integer of at least 16. A missing key leaves the assistant unavailable without affecting startup. No frontend environment changes are needed.
+An empty model setting defaults to `gemini-3.5-flash-lite`. The backend sends the key in the Gemini request header and caps output at 200 tokens. It sends up to six recent messages for general advice. Google lists free-tier API content as eligible for use in product improvement. Product recommendations come from read-only catalog queries. [Gemini API reference](https://ai.google.dev/api/generate-content) · [Gemini pricing and data use](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
-Start both applications, sign in, open the shopping assistant, and ask “Recommend a gaming keyboard under ₩60,000.” If matching in-stock catalog records exist, the reply includes links and prices from MongoDB. Try a follow-up, then use **Clear conversation**. The dialog retains up to six messages in memory and clears on account changes. The authenticated API limits each user to ten requests per rolling minute on each backend process.
+1. Start or restart the backend from `gamenix365` with `npm run start:dev`.
+2. Set `REACT_APP_API_GRAPHQL_URL=http://localhost:3007/graphql` in the storefront's `gamenix365-next/.env.local`. Run `yarn dev` from the storefront directory.
+3. Open the storefront at `http://localhost:3000`, sign in and click the cyan sparkle. Ask “How does delivery work?” to test a Gemini reply. Ask “Gaming mouse under ₩50,000” to test catalog matches.
 
-The API sends recent message text and public names and prices for matching products to OpenAI with response storage disabled. It provides no order, payment, member, or write access to the model.
-
-[OpenAI quickstart](https://developers.openai.com/api/docs/quickstart) · [GPT-5.4 nano](https://developers.openai.com/api/docs/models/gpt-5.4-nano) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+The per-account limits are five requests in a rolling minute and 30 in a rolling 24-hour window. Limits are held in backend memory and reset when the process restarts. Questions can contain up to 500 characters. With an empty key, the assistant shows a brief offline message.
