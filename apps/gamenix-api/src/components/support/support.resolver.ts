@@ -22,14 +22,14 @@ export class SupportResolver {
 
     @Query(() => SupportEntries)
     public getPublicSupport(@Args('input') input: SupportListInput): Promise<SupportEntries> {
-        return this.supportService.getPublicSupport(input.kind, input.page);
+        return this.supportService.getPublicSupport(input);
     }
 
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Query(() => SupportEntries)
     public getSupportByAdmin(@Args('input') input: SupportListInput): Promise<SupportEntries> {
-        return this.supportService.getSupportByAdmin(input.kind, input.page);
+        return this.supportService.getSupportByAdmin(input);
     }
 
     @Roles(MemberType.USER, MemberType.SHOP)

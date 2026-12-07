@@ -1,5 +1,17 @@
 import { Field, InputType, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
-import { IsBoolean, IsEnum, IsInt, IsMongoId, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import {
+	IsBoolean,
+	IsEnum,
+	IsInt,
+	IsIn,
+	IsMongoId,
+	IsOptional,
+	IsString,
+	Length,
+	Max,
+	MaxLength,
+	Min,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { Types } from 'mongoose';
 
@@ -9,6 +21,8 @@ export enum SupportKind {
 	INQUIRY = 'INQUIRY',
 }
 registerEnumType(SupportKind, { name: 'SupportKind' });
+
+const faqCategories = ['Products', 'Orders', 'Account', 'Events', 'Support'];
 
 @ObjectType()
 export class SupportEntry {
@@ -25,9 +39,12 @@ export class SupportEntry {
 	published: boolean;
 
 	@Field(() => String, { nullable: true })
+	category?: string;
+
+	@Field(() => String, { nullable: true })
 	reply?: string;
 
-	@Field(() => Date)
+	@Field(() => Date, { nullable: true })
 	createdAt: Date;
 }
 
@@ -95,6 +112,22 @@ export class SupportPageInput {
 
 @InputType()
 export class SupportListInput extends SupportPageInput {
+	@IsOptional()
+	@IsString()
+	@MaxLength(120)
+	@Field(() => String, { nullable: true })
+	search?: string;
+
+	@IsOptional()
+	@IsIn(faqCategories)
+	@Field(() => String, { nullable: true })
+	category?: string;
+
+	@IsOptional()
+	@IsIn(['en', 'kr', 'ru'])
+	@Field(() => String, { nullable: true })
+	locale?: 'en' | 'kr' | 'ru';
+
 	@IsEnum(SupportKind)
 	@Field(() => SupportKind)
 	kind: SupportKind;
