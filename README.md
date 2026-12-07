@@ -2,6 +2,8 @@
 
 Gamenix365 is a NestJS/Apollo marketplace. The API handles accounts, products, orders, fulfillment and community. The batch app recomputes rankings. [Order System 2.0](docs/ai/ORDER_SYSTEM_2.md) documents the lifecycle.
 
+[Consolidated environment setup](docs/ENVIRONMENT_SETUP.md)
+
 ## Isolate MongoDB before running the app
 
 API and batch use the same settings in `.env` or the host's secret configuration. Include an explicit, distinct database name in each URI. The application refuses missing targets and reused database names before it connects. Keep production credentials off development machines and CI runners.

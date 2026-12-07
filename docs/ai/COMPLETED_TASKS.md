@@ -1,5 +1,15 @@
 # Completed tasks and evidence ledger
 
+## Application-side completion — 2026-12-07
+
+PortOne checkout now checks provider evidence for the store’s KakaoPay TEST channel before presenting checkout. Failed preregistration leaves the same saved order retryable or cancellable before checkout is opened. Refund retry reads the provider first, reuses the same idempotency key, and checks the provider’s remaining refundable amount. If two captures compete for the last item, the winning transaction commits stock and points and the other verified capture enters the full refund path. Signed webhook retries continue pending recovery.
+
+Current role and account status are checked on privileged requests. Login still issues 30-day tokens. Server-acknowledged logout revokes all existing sessions for the account. Password changes or resets, role changes, and account suspension or deletion invalidate older tokens. WebSocket authentication sends the token in an authenticated connection’s first application message. API and socket origin allowlists require explicit HTTPS storefront origins in staging and production. Uploads check PNG/JPEG content structure, enforce file and request limits, and generate the filename from the verified format.
+
+ADMIN can edit or unpublish a built-in FAQ. Public FAQ search applies before pagination and respects categories. The order center batches payment projections and the management grid requests only its displayed fields. The existing storefront layout and working commerce, support, and chat features are retained. The disabled assistant compose controls and product messaging placeholder were removed. SMTP requires TLS and explicit sender credentials. Google sign-in still uses Google Identity Services and server-side ID-token verification.
+
+The permanent acceptance script ran against real NestJS and an isolated local replica set with PortOne fixtures. It covered last-item contention, preparation failure, interrupted refund, shipment and pickup, support privacy, and session revocation. The backend suite passed 368 tests including the opt-in database cases, and both controller smoke tests passed. Real provider payment, webhook delivery, refund, Google sign-in, and SMTP delivery still require staging configuration. The Next.js and Node upgrade awaits approval. See [environment setup](../ENVIRONMENT_SETUP.md).
+
 ## Project stabilization — 2026-12-06
 
 API and batch now select explicit, distinct development, staging, production and test MongoDB targets. The existing private local env files were preserved. Their development and production URI collision now stops normal startup before the connection opens. The backend README covers Atlas-scoped credentials, a local replica set, payment indexes, Google and SMTP.

@@ -1,0 +1,64 @@
+# Gamenix365 environment setup
+
+Set backend secrets in the host secret manager or the local backend `.env`. Use the storefront’s `.env.local` locally and deployment build variables for public frontend settings. Use a distinct `SECRET_TOKEN` and uploads directory for each backend environment.
+
+## MongoDB and browser origins
+
+| Backend mode | URI variable | Database | Suggested database user |
+|---|---|---|---|
+| `development` | `MONGO_DEV` | `gamenix_dev` | `gamenix_dev_app` |
+| `staging` | `MONGO_STAGING` | `gamenix_staging` | `gamenix_staging_app` |
+| `production` | `MONGO_PROD` | `gamenix_prod` | `gamenix_prod_app` |
+| `test` | `MONGO_TEST` | `gamenix_test` | Local disposable replica set for automated tests |
+
+1. In Atlas, choose **Database → Create** and provision a replica-set deployment. Separate clusters are unnecessary for logical isolation. Development and staging can share a nonproduction cluster with database-scoped users. Place production in a separate Atlas project and cluster for operational isolation. A standalone local MongoDB server cannot run the order transactions.
+2. In **Security → Database Access**, create each user. Assign the built-in `readWrite` role on that user’s database only. Avoid project-wide database roles. If multiple clusters share a project, restrict users to the relevant cluster. In **Network Access**, allow only the host or approved client addresses that need that environment.
+3. Under **Database → Connect → Drivers**, use the connection string for the relevant cluster. Set its database path explicitly, for example `/gamenix_staging` before the query string. Use only the applicable mode’s URI in each deployed environment. Start staging with `NODE_ENV=staging`. Set `PORT_API=3007` and `PORT_BATCH=3008` if using the project’s usual ports.
+4. Set `BROWSER_ORIGINS` to comma-separated exact storefront origins. Local defaults are `http://localhost:3000` and `http://127.0.0.1:3000`. Staging and production require explicit HTTPS origins. The reverse proxy should forward WebSocket upgrades over WSS.
+5. Run the following in the **staging** database before enabling checkout. These indexes are intentionally managed outside the application. Existing collections should be checked for duplicates before adding a unique index.
+
+```javascript
+db.kakaoPayPayments.createIndex({ orderId: 1 }, { unique: true, name: 'kakao_order_unique' })
+db.kakaoPayPayments.createIndex({ paymentId: 1 }, { unique: true, name: 'kakao_payment_unique' })
+db.kakaoPayPayments.getIndexes()
+db.orders.getIndexes()
+db.members.getIndexes()
+```
+
+The order schema declares the buyer/checkout-key uniqueness constraint. The member schema declares identity uniqueness, and the password-reset schema declares the expiry index. In a new staging database, verify that these exist after API initialization. Never build or synchronize indexes on production during acceptance.
+
+To verify separation, connect privately with each environment’s own URI. In `mongosh`, compare `db.getName()` and the cluster in Atlas. Check `db.runCommand({ connectionStatus: 1 }).authInfo.authenticatedUserRoles` for the database scope. A replica set returns `setName` from `db.adminCommand({ hello: 1 })`. A transaction-capable sharded deployment returns `msg: 'isdbgrid'`. A staging credential should receive an authorization error for a read of the production database. The application also rejects missing database names and collisions among its configured URIs before opening a connection.
+
+[Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/) · [MongoDB production transaction considerations](https://www.mongodb.com/docs/manual/core/transactions-production-consideration/)
+
+## PortOne V2 and KakaoPay TEST
+
+1. In the PortOne Korea console, open **결제 연동 → 연동 정보 → 채널 관리 → 테스트**. Select the staging store and create or confirm a **카카오페이** TEST channel. Copy its Channel Key. Under **식별코드 · API Keys → V2 API**, copy the Store ID and provision the V2 API Secret.
+2. Obtain a payment ID from PortOne for an existing test transaction on that exact store and channel. If there is none, use the merchant’s approved test integration to generate one outside Gamenix checkout. Use its ID as `PORTONE_TEST_PROOF_PAYMENT_ID`. The API retrieves this record and requires the configured store, channel key, `TEST` type, and KakaoPay provider before checkout can open.
+3. In **결제 연동 → 연동 정보 → 결제알림(Webhook) 관리 → V2 테스트**, set the URL to the staging API’s HTTPS origin plus `/webhooks/portone`. Select JSON and save. Put the TEST signing secret in `PORTONE_WEBHOOK_SECRET`. This is separate from the REST API secret. Check the console’s delivery report and verify a paid and a cancelled delivery using fresh staging orders.
+4. Start staging and build the storefront with matching public IDs. Test one purchase with the browser closed and a separate full refund before shipment. Confirm the provider state and the local order state, stock, and points before and after retrying. The API disables checkout in production mode.
+
+| Backend variables | Frontend build variables |
+|---|---|
+| `PORTONE_V2_API_SECRET`, `PORTONE_STORE_ID`, `PORTONE_CHANNEL_KEY`, `PORTONE_TEST_PROOF_PAYMENT_ID`, `PORTONE_WEBHOOK_SECRET` | `NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` |
+| `BROWSER_ORIGINS` | `REACT_APP_API_URL`, `REACT_APP_API_GRAPHQL_URL`, `REACT_APP_API_WS` |
+
+[PortOne channel setup](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [PortOne V2 webhooks](https://developers.portone.io/opi/ko/integration/webhook/readme-v2?v=v2)
+
+## Google OAuth
+
+In Google Cloud Console, use **Google Auth Platform → Branding** to set the app name, support email, and authorized domain. Set the **Audience** and add the staging test Google accounts if the app is in testing. Under **Clients → Create client**, choose **Web application**. Add each exact storefront origin to **Authorized JavaScript origins**, including its scheme and any local port. Set the same Web client ID as backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, then rebuild the storefront and restart the API. The existing Google Identity Services button exchanges an ID token and needs only the client ID. Verify a real staging sign-in. [Google client ID setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+## SMTP
+
+Verify a sender mailbox or domain in the SMTP provider console and create an SMTP credential for that sender. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` privately on the API. Port 587 uses mandatory STARTTLS. Port 465 uses implicit TLS. Test password reset and a staging order invoice with a mailbox you control. [Nodemailer SMTP settings](https://nodemailer.com/smtp)
+
+## Repeatable local acceptance
+
+Start a disposable local replica set as described in the [backend README](../README.md). Run:
+
+```sh
+ACCEPTANCE_MONGO_URI='mongodb://127.0.0.1:27018/?replicaSet=gamenixDev' npm run test:acceptance
+```
+
+The script requires an unauthenticated loopback replica set, creates a randomly named database, listens on an ephemeral local port, and drops only its own database. PortOne responses and signatures are fixtures. The test exercises real NestJS and MongoDB, including account approval, role isolation, failed preparation, checkout replay, last-item refund recovery, fulfillment, pickup, support, and session invalidation.
