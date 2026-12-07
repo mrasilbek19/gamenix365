@@ -65,6 +65,7 @@ export class PortoneWebhookController {
     if (payment.status !== 'CANCELLED' && (event.type === 'Transaction.Cancelled' || !payment.verifiedSuccess)) {
       throw new ServiceUnavailableException('Payment verification is pending.');
     }
-    await this.orderService.applyPaymentResult(payment);
+    const result = await this.orderService.applyPaymentResult(payment);
+    if (result?.cancellationPending) throw new ServiceUnavailableException('Payment cancellation is pending.');
   }
 }

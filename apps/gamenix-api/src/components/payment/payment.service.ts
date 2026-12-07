@@ -55,15 +55,9 @@ export class PaymentService {
     public async prepareOrderPayment(memberId: ObjectId, orderId: string): Promise<PaymentCheckout> {
         this.portone.requireConfiguration();
         const order = await this.getPayableOrder(memberId, orderId);
+        await this.portone.requireTestChannel();
         await this.requireUniqueIndexes();
 
-        const access = await this.orderModel
-            .updateOne(
-                { _id: order._id, orderStatus: order.orderStatus, cancelRequestedAt: { $exists: false } },
-                { $set: { paymentOpenedAt: new Date() } },
-            )
-            .exec();
-        if (!access.matchedCount) throw new ConflictException('Check your saved payment status.');
         const paymentId = this.paymentId(order);
         let attempt: PaymentRecord;
         try {
@@ -103,6 +97,13 @@ export class PaymentService {
             throw new ConflictException('Check your saved payment status.');
         }
         await this.portone.preRegister(attempt.paymentId, attempt.totalAmount);
+        const access = await this.orderModel
+            .updateOne(
+                { _id: order._id, orderStatus: order.orderStatus, cancelRequestedAt: { $exists: false } },
+                { $set: { paymentOpenedAt: new Date() } },
+            )
+            .exec();
+        if (!access.matchedCount) throw new ConflictException('Check your saved payment status.');
         return {
             paymentId: attempt.paymentId,
             totalAmount: attempt.totalAmount,
@@ -137,25 +138,34 @@ export class PaymentService {
         const attempt = await this.findPayment(order);
         this.requireCurrentAttempt(order, attempt);
         if (attempt.status === PaymentStatus.CANCELLED) return this.paymentStatus(order, attempt);
-        if (attempt.cancellationRequestedAt)
-            return this.syncPayment(order, attempt, await this.portone.getPayment(attempt.paymentId));
         const providerPayment = await this.portone.getPayment(attempt.paymentId);
         const verified = await this.syncPayment(order, attempt, providerPayment);
-        if (providerPayment?.status !== 'PAID' || !verified.verifiedSuccess) {
+        if (
+            providerPayment?.status !== 'PAID' ||
+            !verified.verifiedSuccess ||
+            providerPayment.cancellations?.some(({ status }) => status === 'REQUESTED' || status === 'SUCCEEDED')
+        ) {
             return verified;
         }
         const fresh = await this.findPayment(order);
         if (!this.hasVerifiedCapture(fresh)) return this.paymentStatus(order, fresh);
+        const now = new Date();
+        // Let any in-flight PortOne request reach its deadline before retrying the same refund.
+        if (
+            fresh.cancellationRequestedAt &&
+            now.getTime() - new Date(fresh.cancellationRequestedAt).getTime() < 65_000
+        ) {
+            return this.paymentStatus(order, fresh);
+        }
         const claimed = await this.paymentModel
             .findOneAndUpdate(
                 {
                     orderId: order._id,
                     paymentId: attempt.paymentId,
                     status: PaymentStatus.PAID,
-                    cancellationRequestedAt: { $exists: false },
                     __v: fresh.__v ?? 0,
                 },
-                { $set: { cancellationRequestedAt: new Date() }, $inc: { __v: 1 } },
+                { $set: { cancellationRequestedAt: now }, $inc: { __v: 1 } },
                 { new: true },
             )
             .lean()
@@ -420,9 +430,13 @@ export class PaymentService {
             status: attempt ? (current ? attempt.status : 'REVIEW_REQUIRED') : 'NOT_STARTED',
             verifiedSuccess: current && this.hasVerifiedCapture(attempt),
             cancellationPending:
-                current && Boolean(attempt.cancellationRequestedAt && attempt.status !== PaymentStatus.CANCELLED),
+                current &&
+                Boolean(
+                    (order.cancelRequestedAt || attempt.cancellationRequestedAt) &&
+                    attempt.status !== PaymentStatus.CANCELLED,
+                ),
             checkoutAvailable:
-                this.portone.configured &&
+                this.portone.checkoutConfigured &&
                 this.isAwaitingPayment(order) &&
                 requiresKakaoPayPayment(order) &&
                 (!attempt || (current && this.canOpenCheckout(attempt))),
@@ -442,6 +456,36 @@ export class PaymentService {
     public async inspectOrderPayment(order: Order): Promise<OrderPayment> {
         const attempt = await this.findPayment(order);
         const historical = !attempt && !order.checkoutFingerprint && (await this.findHistoricalPayment(order));
+        return this.paymentWithHistory(order, attempt, historical || undefined);
+    }
+
+    public async inspectOrderPayments(orders: Order[]): Promise<OrderPayment[]> {
+        if (!orders.length) return [];
+        const attempts = await this.paymentModel
+            .find({ orderId: { $in: orders.map(({ _id }) => _id) } })
+            .lean()
+            .exec();
+        const byOrder = new Map(attempts.map((attempt) => [String(attempt.orderId), attempt]));
+        const legacyIds = orders
+            .filter((order) => !order.checkoutFingerprint && !byOrder.has(String(order._id)))
+            .flatMap(({ _id }) => [_id, String(_id)]);
+        const historical = legacyIds.length
+            ? await this.paymentModel.db
+                  .collection('payments')
+                  .find({ orderId: { $in: legacyIds } }, { projection: { orderId: 1, paymentId: 1 } })
+                  .toArray()
+            : [];
+        const historyByOrder = new Map(historical.map((entry) => [String(entry.orderId), entry]));
+        return orders.map((order) =>
+            this.paymentWithHistory(order, byOrder.get(String(order._id)), historyByOrder.get(String(order._id))),
+        );
+    }
+
+    private paymentWithHistory(
+        order: Order,
+        attempt?: PaymentRecord,
+        historical?: { _id: unknown; paymentId?: unknown },
+    ): OrderPayment {
         const status = this.paymentStatus(order, attempt);
         if (!historical) return status;
         return {

@@ -28,6 +28,8 @@ describe('PortOne saved-order payment', () => {
     let payments: any;
     let api: PaymentService;
     let axios: { get: jest.Mock; post: jest.Mock };
+    let proof: { id: string; storeId: string; channel: { key: string; type: string; pgProvider: string } };
+    let markOpened: jest.Mock;
     const originalEnv = process.env;
     const paid = () => ({
         id: row.paymentId,
@@ -61,12 +63,20 @@ describe('PortOne saved-order payment', () => {
             PORTONE_V2_API_SECRET: 'fixture-secret',
             PORTONE_STORE_ID: 'fixture-store',
             PORTONE_CHANNEL_KEY: 'fixture-channel',
+            PORTONE_TEST_PROOF_PAYMENT_ID: 'fixture-proof',
+            PORTONE_WEBHOOK_SECRET: 'fixture-signing-key',
         };
         row = provider = null;
         order.orderStatus = 'PAUSE';
         delete (order as any).cancelRequestedAt;
+        proof = {
+            id: 'fixture-proof',
+            storeId: 'fixture-store',
+            channel: { key: 'fixture-channel', type: 'TEST', pgProvider: 'KAKAOPAY' },
+        };
         axios = {
-            get: jest.fn(async () => {
+            get: jest.fn(async (url) => {
+                if (url.endsWith('/fixture-proof')) return { data: proof };
                 if (!provider) throw { response: { status: 404, data: { type: 'PAYMENT_NOT_FOUND' } } };
                 return { data: provider };
             }),
@@ -94,9 +104,10 @@ describe('PortOne saved-order payment', () => {
             ),
             updateOne: jest.fn((filter, update) => query(() => ({ modifiedCount: write(filter, update) ? 1 : 0 }))),
         };
+        markOpened = jest.fn(() => query(() => ({ matchedCount: 1 })));
         const orders = {
             findOne: ({ memberId }) => query(() => (buyer.equals(memberId) ? order : null)),
-            updateOne: () => query(() => ({ matchedCount: 1 })),
+            updateOne: markOpened,
         };
         const items = { find: () => query(() => [{ productId, currency: 'KRW', itemQuantity: 1, itemPrice: 50000 }]) };
         const members = { exists: () => query(() => true) };
@@ -184,6 +195,42 @@ describe('PortOne saved-order payment', () => {
             verifiedSuccess: false,
         });
         expect(axios.post.mock.calls.filter(([url]) => url.endsWith('/cancel'))).toHaveLength(1);
+    });
+
+    it('rejects a live channel before creating a checkout attempt', async () => {
+        proof.channel.type = 'LIVE';
+        await expect(api.prepareOrderPayment(buyer as any, oid)).rejects.toThrow('test channel');
+        expect(payments.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(axios.post).not.toHaveBeenCalled();
+        expect(markOpened).not.toHaveBeenCalled();
+    });
+
+    it('opens checkout only after PortOne preregisters the same saved payment successfully', async () => {
+        axios.post.mockRejectedValueOnce(new Error('Preregistration unavailable'));
+        await expect(api.prepareOrderPayment(buyer as any, oid)).rejects.toThrow('could not be opened');
+        expect(markOpened).not.toHaveBeenCalled();
+        const savedPaymentId = row.paymentId;
+        await expect(api.prepareOrderPayment(buyer as any, oid)).resolves.toMatchObject({ paymentId: savedPaymentId });
+        expect(markOpened).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries an interrupted refund with the same key after checking the provider', async () => {
+        await api.prepareOrderPayment(buyer as any, oid);
+        provider = paid();
+        (order as any).cancelRequestedAt = new Date();
+        axios.post.mockRejectedValueOnce(new Error('Connection interrupted before request'));
+        await expect(api.refundManagedOrder(order as any)).rejects.toThrow('Cancellation is pending');
+        await api.refundManagedOrder(order as any);
+        expect(axios.post.mock.calls.filter(([url]) => url.endsWith('/cancel'))).toHaveLength(1);
+        row.cancellationRequestedAt = new Date(Date.now() - 66_000);
+        provider.cancellations = [{ status: 'REQUESTED' }];
+        await api.refundManagedOrder(order as any);
+        expect(axios.post.mock.calls.filter(([url]) => url.endsWith('/cancel'))).toHaveLength(1);
+        provider.cancellations = [];
+        await api.refundManagedOrder(order as any);
+        const [first, retry] = axios.post.mock.calls.filter(([url]) => url.endsWith('/cancel'));
+        expect(first).toEqual(retry);
+        expect(retry[1].currentCancellableAmount).toBe(row.totalAmount);
     });
 
     it('blocks repeat charging of a historical payment record', async () => {

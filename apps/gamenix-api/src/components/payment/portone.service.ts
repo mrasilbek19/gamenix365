@@ -16,6 +16,7 @@ export interface PortonePayment {
     currency?: string;
     amount?: { total?: number; paid?: number; cancelled?: number };
     method?: { type?: string; provider?: string };
+    cancellations?: { status: string }[];
     customData?: string;
     channel?: { type?: string; key?: string; pgProvider?: string };
 }
@@ -50,12 +51,34 @@ export class PortoneService implements OnModuleInit {
         return process.env.NODE_ENV !== 'production' && Boolean(this.apiSecret && this.storeId && this.channelKey);
     }
 
+    public get checkoutConfigured(): boolean {
+        return (
+            this.configured &&
+            Boolean(process.env.PORTONE_TEST_PROOF_PAYMENT_ID?.trim() && process.env.PORTONE_WEBHOOK_SECRET?.trim())
+        );
+    }
+
     public onModuleInit(): void {
-        if (!this.configured) this.logger.log('PortOne test checkout is disabled.');
+        if (!this.checkoutConfigured) this.logger.log('PortOne test checkout is disabled.');
     }
 
     public requireConfiguration(): void {
         if (!this.configured) throw new ServiceUnavailableException('Payment is temporarily unavailable.');
+    }
+
+    public async requireTestChannel(): Promise<void> {
+        if (!this.checkoutConfigured) throw new ServiceUnavailableException('Payment is temporarily unavailable.');
+        const proofId = process.env.PORTONE_TEST_PROOF_PAYMENT_ID.trim();
+        const proof = await this.getPayment(proofId);
+        if (
+            proof?.id !== proofId ||
+            proof.storeId !== this.storeId ||
+            proof.channel?.key !== this.channelKey ||
+            proof.channel.type !== 'TEST' ||
+            proof.channel.pgProvider !== 'KAKAOPAY'
+        ) {
+            throw new ServiceUnavailableException('KakaoPay test channel has not been verified.');
+        }
     }
 
     public async getPayment(paymentId: string): Promise<PortonePayment | null> {
@@ -106,7 +129,7 @@ export class PortoneService implements OnModuleInit {
         try {
             await this.http.axiosRef.post(
                 `${PORTONE_API_BASE}/payments/${encodeURIComponent(paymentId)}/cancel`,
-                { storeId: this.storeId, amount, reason },
+                { storeId: this.storeId, amount, currentCancellableAmount: amount, reason },
                 this.options(`cancel-${paymentId}`),
             );
         } catch {

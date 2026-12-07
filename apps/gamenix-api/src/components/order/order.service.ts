@@ -34,6 +34,8 @@ import { PaymentStatus } from '../../libs/enums/payment.enum';
 import { OrderPayment } from '../../libs/dto/payment/payment';
 import { NotificationGroup, NotificationType } from '../../libs/enums/notification.enum';
 
+class OrderStockUnavailable extends ConflictException {}
+
 @Injectable()
 export class OrderService {
     constructor(
@@ -404,7 +406,7 @@ export class OrderService {
                     { new: true, session },
                 )
                 .exec();
-            if (!product && !reverse) throw new ConflictException('Product unavailable or insufficient stock');
+            if (!product && !reverse) throw new OrderStockUnavailable('Product unavailable or insufficient stock');
         }
 
         const updatedMember = await this.memberService.memberStatsEditor(
@@ -466,25 +468,44 @@ export class OrderService {
                       .exec();
             if (requested) return { ...payment, order: await this.finishCancellation(requested, payment) };
         }
+        if (payment.verifiedSuccess && order.cancelRequestedAt && this.canCancelOrder(order)) {
+            return this.completeOrderRefund(order);
+        }
         if (
             !payment.verifiedSuccess ||
             !payment.paidAt ||
-            order.cancelRequestedAt ||
             ![OrderStatus.PLACED, OrderStatus.PAUSE].includes(order.orderStatus)
         )
             return payment;
 
-        const confirmed = await this.orderModel.db.transaction(async (session) => {
-            const fresh = await this.orderModel.findById(order._id).session(session).exec();
-            if (
-                !fresh ||
-                fresh.cancelRequestedAt ||
-                ![OrderStatus.PLACED, OrderStatus.PAUSE].includes(fresh.orderStatus)
-            )
-                return null;
-            await this.paymentService.claimOrderProcessing(fresh, session);
-            return this.confirmOrder(fresh, new Date(), session, payment);
-        });
+        let confirmed: Order;
+        try {
+            confirmed = await this.orderModel.db.transaction(async (session) => {
+                const fresh = await this.orderModel.findById(order._id).session(session).exec();
+                if (
+                    !fresh ||
+                    fresh.cancelRequestedAt ||
+                    ![OrderStatus.PLACED, OrderStatus.PAUSE].includes(fresh.orderStatus)
+                )
+                    return null;
+                await this.paymentService.claimOrderProcessing(fresh, session);
+                return this.confirmOrder(fresh, new Date(), session, payment);
+            });
+        } catch (error) {
+            if (!(error instanceof OrderStockUnavailable)) throw error;
+            const requested = await this.orderModel
+                .findOneAndUpdate(
+                    { _id: order._id, orderStatus: order.orderStatus, cancelRequestedAt: { $exists: false } },
+                    { $set: { cancelRequestedAt: new Date(), cancelRequiresRefund: true } },
+                    { new: true },
+                )
+                .lean()
+                .exec();
+            if (requested) return this.completeOrderRefund(requested);
+            const current = await this.orderModel.findById(order._id).exec();
+            if (current?.cancelRequestedAt) return this.completeOrderRefund(current);
+            return { ...payment, order: current ?? order, checkoutAvailable: false };
+        }
         if (!confirmed) return { ...payment, order: await this.orderModel.findById(order._id).exec() };
         await this.notifyOrder(confirmed, OrderEventType.PAYMENT_RECEIVED);
         return { ...payment, order: confirmed, checkoutAvailable: false };
@@ -537,7 +558,7 @@ export class OrderService {
             .aggregate<Order>([{ $match: { _id: order._id } }, ...this.orderLookups()])
             .exec();
         if (!details) throw new NotFoundException('Order not found');
-        return this.orderView(details, actor, manage);
+        return this.orderView(details, actor, manage, await this.paymentService.inspectOrderPayment(details));
     }
 
     public async getOrderCenter(
@@ -636,9 +657,11 @@ export class OrderService {
                 },
             ])
             .exec();
+        const orders = result?.list ?? [];
+        const payments = await this.paymentService.inspectOrderPayments(orders);
         return {
             total: result?.count[0]?.total ?? 0,
-            list: await Promise.all((result?.list ?? []).map((order) => this.orderView(order, actor, manage))),
+            list: orders.map((order, index) => this.orderView(order, actor, manage, payments[index])),
         };
     }
 
@@ -694,8 +717,7 @@ export class OrderService {
         ];
     }
 
-    private async orderView(order: Order, actor: Member, manage: boolean): Promise<Order> {
-        const payment = await this.paymentService.inspectOrderPayment(order);
+    private orderView(order: Order, actor: Member, manage: boolean, payment: OrderPayment): Order {
         const manager = manage && [MemberType.SHOP, MemberType.ADMIN].includes(actor.memberType);
         const lifecycleStatus = this.lifecycleStatus(order);
         let paymentStatus: PaymentStatus | undefined;
@@ -716,7 +738,7 @@ export class OrderService {
         }
         const active = actor.memberStatus === MemberStatus.ACTIVE;
         const beforeShipping = this.canCancelOrder(order);
-        const unpaidCancellation = !order.paymentOpenedAt && payment.status === 'NOT_STARTED';
+        const unpaidCancellation = this.canCancelUnopenedPayment(order, payment);
         const supportedRefund = payment.verifiedSuccess || payment.status === PaymentStatus.CANCELLED;
         return {
             ...order,
@@ -898,7 +920,7 @@ export class OrderService {
             payment.verifiedSuccess ||
             payment.status === PaymentStatus.CANCELLED ||
             Boolean(order.cancelRequiresRefund);
-        if (!refund && (order.paymentOpenedAt || payment.status !== 'NOT_STARTED'))
+        if (!refund && !this.canCancelUnopenedPayment(order, payment))
             throw new ConflictException('Check the payment status before cancelling this order.');
         if (!order.cancelRequestedAt) {
             const claimed = await this.orderModel
@@ -935,6 +957,21 @@ export class OrderService {
             await this.finishCancellation(order);
         }
         return this.getOrderDetails(memberId, orderId, manage);
+    }
+
+    private canCancelUnopenedPayment(order: Order, payment: OrderPayment): boolean {
+        return (
+            !order.paymentOpenedAt &&
+            ['NOT_STARTED', PaymentStatus.READY, PaymentStatus.FAILED].includes(payment.status)
+        );
+    }
+
+    private async completeOrderRefund(order: Order): Promise<OrderPayment> {
+        const payment = await this.paymentService.refundManagedOrder(order);
+        if (payment.status === PaymentStatus.CANCELLED) {
+            return { ...payment, order: await this.finishCancellation(order, payment) };
+        }
+        return { ...payment, order, cancellationPending: true, checkoutAvailable: false };
     }
 
     private async finishCancellation(order: Order, payment?: OrderPayment): Promise<Order> {
