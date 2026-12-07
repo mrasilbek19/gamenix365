@@ -34,16 +34,16 @@ To verify separation, connect privately with each environment’s own URI. In `m
 ## PortOne V2 and KakaoPay TEST
 
 1. In the PortOne Korea console, open **결제 연동 → 연동 정보 → 채널 관리 → 테스트**. Select the staging store and create or confirm a **카카오페이** TEST channel. Copy its Channel Key. Under **식별코드 · API Keys → V2 API**, copy the Store ID and provision the V2 API Secret.
-2. Obtain a payment ID from PortOne for an existing test transaction on that exact store and channel. If there is none, use the merchant’s approved test integration to generate one outside Gamenix checkout. Use its ID as `PORTONE_TEST_PROOF_PAYMENT_ID`. The API retrieves this record and requires the configured store, channel key, `TEST` type, and KakaoPay provider before checkout can open.
+2. In **통합 조회 → 통합 결제**, enable the test-transaction filter. Open a KakaoPay test transaction from that exact store and channel and copy **가맹점 거래번호** (the V2 `paymentId`). If the list is empty, generate a test transaction through the merchant’s approved test integration outside Gamenix checkout. Set its ID as `PORTONE_TEST_PROOF_PAYMENT_ID`. The API retrieves this record and requires the configured store, channel key, `TEST` type, and KakaoPay provider before checkout can open.
 3. In **결제 연동 → 연동 정보 → 결제알림(Webhook) 관리 → V2 테스트**, set the URL to the staging API’s HTTPS origin plus `/webhooks/portone`. Select JSON and save. Put the TEST signing secret in `PORTONE_WEBHOOK_SECRET`. This is separate from the REST API secret. Check the console’s delivery report and verify a paid and a cancelled delivery using fresh staging orders.
-4. Start staging and build the storefront with matching public IDs. Test one purchase with the browser closed and a separate full refund before shipment. Confirm the provider state and the local order state, stock, and points before and after retrying. The API disables checkout in production mode.
+4. Roll out the API first, then build and deploy the storefront with matching public IDs. Test one purchase with the browser closed and a separate full refund before shipment. Confirm the provider state and the local order state, stock, and points before and after retrying. The API disables checkout in production mode.
 
 | Backend variables | Frontend build variables |
 |---|---|
 | `PORTONE_V2_API_SECRET`, `PORTONE_STORE_ID`, `PORTONE_CHANNEL_KEY`, `PORTONE_TEST_PROOF_PAYMENT_ID`, `PORTONE_WEBHOOK_SECRET` | `NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` |
 | `BROWSER_ORIGINS` | `REACT_APP_API_URL`, `REACT_APP_API_GRAPHQL_URL`, `REACT_APP_API_WS` |
 
-[PortOne channel setup](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [PortOne V2 webhooks](https://developers.portone.io/opi/ko/integration/webhook/readme-v2?v=v2)
+[PortOne test payment lookup](https://developers.portone.io/opi/ko/console/guide/payments?v=v2) · [PortOne channel setup](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [PortOne V2 webhooks](https://developers.portone.io/opi/ko/integration/webhook/readme-v2?v=v2)
 
 ## Google OAuth
 
