@@ -11,6 +11,8 @@ import { CommentUpdate } from '../../libs/dto/comment/comment.update';
 import { Comment, Comments } from '../../libs/dto/comment/comment';
 import { lookupMember } from '../../libs/config';
 import { T } from '../../libs/types/common';
+import { MemberType } from '../../libs/enums/member.enum';
+import { assertCommunityAvailable, isCommunityEnabled } from '../../libs/community';
 
 @Injectable()
 export class CommentService {
@@ -23,6 +25,7 @@ export class CommentService {
     ) {}
 
     public async createComment(memberId: ObjectId, input: CommentInput): Promise<Comment> {
+        if (input.commentGroup === CommentGroup.ARTICLE) assertCommunityAvailable();
         input.memberId = memberId;
 
         let result = null;
@@ -74,6 +77,7 @@ export class CommentService {
                 _id: _id,
                 memberId: memberId,
                 commentStatus: CommentStatus.ACTIVE,
+                ...(!isCommunityEnabled() && { commentGroup: { $ne: CommentGroup.ARTICLE } }),
             },
             input,
             {
@@ -84,12 +88,14 @@ export class CommentService {
         return result;
     }
 
-    public async getComments(memberId: ObjectId, input: CommentsInquiry): Promise<Comments> {
+    public async getComments(memberId: ObjectId, input: CommentsInquiry, memberType?: MemberType): Promise<Comments> {
         const { commentRefId } = input.search;
         const match: T = {
             commentRefId: commentRefId,
             commentStatus: CommentStatus.ACTIVE,
         };
+        if (!isCommunityEnabled() && memberType !== MemberType.ADMIN)
+            match.commentGroup = { $ne: CommentGroup.ARTICLE };
         const sort: T = {
             [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC,
         };

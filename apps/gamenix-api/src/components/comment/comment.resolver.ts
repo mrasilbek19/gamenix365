@@ -12,6 +12,7 @@ import { Comments, Comment } from '../../libs/dto/comment/comment';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { MemberType } from '../../libs/enums/member.enum';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { Member } from '../../libs/dto/member/member';
 
 @Resolver()
 export class CommentResolver {
@@ -42,13 +43,13 @@ export class CommentResolver {
     @Query((returns) => Comments)
     public async getComments(
         @Args('input') input: CommentsInquiry,
-        @AuthMember('_id') memberId: ObjectId,
+        @AuthMember() member: Pick<Member, '_id' | 'memberType'> | null,
     ): Promise<Comments> {
         console.log('Query: getComments');
 
         input.search.commentRefId = shapeIntoMongoObjectId(input.search.commentRefId);
 
-        const result = await this.commentService.getComments(memberId, input);
+        const result = await this.commentService.getComments(member?._id ?? null, input, member?.memberType);
         return result;
     }
 

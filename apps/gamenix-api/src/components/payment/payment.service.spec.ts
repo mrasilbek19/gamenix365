@@ -135,6 +135,28 @@ describe('PortOne saved-order payment', () => {
         expect(axios.post).not.toHaveBeenCalled();
     });
 
+    it.each([undefined, 'development'])(
+        'allows verified KakaoPay test checkout without a webhook in %s',
+        async (mode) => {
+            if (mode) process.env.NODE_ENV = mode;
+            else delete process.env.NODE_ENV;
+            delete process.env.PORTONE_WEBHOOK_SECRET;
+
+            expect(await api.getOrderPayment(buyer as any, oid)).toMatchObject({ checkoutAvailable: true });
+            await expect(api.prepareOrderPayment(buyer as any, oid)).resolves.toMatchObject({ totalAmount: 50050 });
+            expect(axios.post).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it('requires a signed webhook configuration in staging', async () => {
+        process.env.NODE_ENV = 'staging';
+        delete process.env.PORTONE_WEBHOOK_SECRET;
+
+        expect(await api.getOrderPayment(buyer as any, oid)).toMatchObject({ checkoutAvailable: false });
+        await expect(api.prepareOrderPayment(buyer as any, oid)).rejects.toThrow('unavailable');
+        expect(axios.post).not.toHaveBeenCalled();
+    });
+
     it('checks ownership and keeps a single server-priced payment identity for retries', async () => {
         await expect(api.prepareOrderPayment(new Types.ObjectId() as any, oid)).rejects.toThrow('Order not found');
         expect(axios.get).not.toHaveBeenCalled();

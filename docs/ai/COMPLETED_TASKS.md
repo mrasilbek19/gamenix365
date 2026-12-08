@@ -1,5 +1,48 @@
 # Completed tasks and evidence ledger
 
+## Community deployment flags — 2026-12-08
+
+The storefront hides the Community boards, article links and notifications when `NEXT_PUBLIC_COMMUNITY_ENABLED` is false. Public article URLs and the article tabs in My Page and member profiles redirect to the localized homepage. The API runtime flag `COMMUNITY_ENABLED=false` gates public article and article-comment requests. Admins can still preview and moderate articles and their comments from the dashboard. The flags preserve existing Community records. See the [deployment settings](../ENVIRONMENT_SETUP.md#community-availability) for the rollout and restoration steps.
+
+Production storefront builds passed with the flag enabled and disabled. Chrome verified both configurations at 1440px and 390px, including localized redirects on the public host, hidden article requests, notifications, and admin comment removal. Direct GraphQL tests used a disposable MongoDB fixture to check article access, restoration, and continued product and shop review access. API and batch TypeScript and builds passed. The backend suite passed 389 tests with four opt-in tests skipped, and all eight frontend regression scripts passed.
+
+### Frontend files in `gamenix365-next`
+
+- Flags and routes in `.env.example`, `libs/community.ts`, `middleware.ts`, `pages/about/index.tsx`, `pages/member/index.tsx`, and `pages/mypage/index.tsx`.
+- Navigation and homepage in `libs/components/Top.tsx`, `libs/components/Footer.tsx`, `libs/components/homepage/MobileHomeHighlights.tsx`, `libs/components/member/MemberMenu.tsx`, and `libs/components/mypage/MyMenu.tsx`.
+- Notifications and moderation in `apollo/user/query.ts`, `apollo/user/mutation.ts`, `libs/components/notifications/NotificationBell.tsx`, `libs/components/admin/community/CommunityArticleList.tsx`, and `libs/components/product/Comments.tsx`.
+- Translations in `public/locales/en/common.json`, `public/locales/kr/common.json`, and `public/locales/ru/common.json`.
+
+### API and documentation files in `gamenix365`
+
+- `.env.example`, `apps/gamenix-api/src/libs/community.ts`, `apps/gamenix-api/src/components/board-article/board-article.resolver.ts`, `apps/gamenix-api/src/components/comment/comment.resolver.ts`, and `apps/gamenix-api/src/components/comment/comment.service.ts`.
+- `apps/gamenix-api/src/components/notification/notification.resolver.ts`, `apps/gamenix-api/src/components/notification/notification.service.ts`, and `apps/gamenix-api/src/components/notification/notification.service.spec.ts`.
+- `docs/ENVIRONMENT_SETUP.md` and `docs/ai/COMPLETED_TASKS.md`.
+
+## Review and article writing forms — 2026-12-08
+
+The frontend gives review and article fields persistent labels and shared 1px borders with cyan focus states. Reviews keep the five-star control and show the existing 1,000-character limit and submission errors alongside the textarea. Article creation and editing use the Toast UI editor and its dark stylesheet, with responsive Markdown preview and keyboard access to the writing modes. The shared MUI theme and native field styles cover the related forms. GraphQL operations and backend code were untouched by this work.
+
+Chrome verified the writing forms at 1440px and 390px in both themes using a disposable local database. Checks covered disabled, focused, filled and validation-error states, toolbar overflow, mode switching, article publishing and editing, and review submission and editing. Shared input checks covered sign-in and registration, community comments, profile, checkout, product creation and editing, shop event creation, the admin notice editor and the chatbot. The frontend production build, TypeScript check and eight offline regression scripts passed.
+
+## My Orders cards — 2026-12-08
+
+The buyer order feed shows one responsive card per order with snapshot prices, recorded delivery dates, available ETAs and existing status actions. Reordering checks current catalog details and uses the existing stock and single-shop validation. Adding to an existing cart line keeps its current catalog price. The details, tracking, pickup, review and retry links use the existing routes.
+
+Chrome verified 1440px, 375px, 390px and 430px with seven MongoDB orders covering unpaid, confirmed, preparing, shipped, delivered, cancelled and pickup-ready states. The delivered fixture included two products. The browser opened the existing pickup, tracking, review and payment retry destinations and verified the current reorder price, cross-shop rejection, cancellation and receipt confirmation. MongoDB checks confirmed the updates and an unchanged order count. The fixture used PortOne responses for payment setup. The frontend TypeScript check, production build, and payment and basket regression checks passed.
+
+## Verified payment navigation — 2026-12-07
+
+The storefront replaces the checkout route with My Orders after the authenticated backend reports a verified PAID payment and a confirmed order. Desktop callbacks and mobile returns use that same result. My Orders fetches fresh data on entry and shows the success toast. The cart retains a saved order's items until confirmation, then removes only the purchased quantities once. The existing checkout key is retained while payment remains open. Pending and failed payments retain their retry controls, and cancelled orders retain their cart contents.
+
+Frontend TypeScript, production build, payment and basket checks passed. Chrome exercised desktop callback and mobile return against isolated NestJS and MongoDB with fixture PortOne responses. It verified the success toast, fresh paid order, replacement history and purchased-only cart cleanup. The database recorded one order, one payment and one stock decrement per purchase. The desktop flow also exercised an unsettled callback and a paid checkout replay.
+
+## Local KakaoPay TEST checkout regression — 2026-12-07
+
+Backend commit `8382fff` required both a provider TEST transaction reference and a webhook secret for every environment. On localhost both were missing, so the saved order returned `NOT_STARTED` and `checkoutAvailable: false`. PortOne returned a prior paid KakaoPay TEST transaction for the configured store and channel. The local ignored environment now references that transaction. Development checkout can recover through browser verification or Check payment status without a webhook. Staging continues to require the signing secret. Production checkout stays disabled. Store, channel, ownership, amount and capture validation still apply.
+
+A localhost Chrome session signed in as a QA USER, added a catalog product to the cart, created an order, and reproduced the unavailable message. After the fix, desktop and Android-emulated Chrome obtained successful preregistration and opened the real KakaoPay test flow. Both prepares reused the same payment ID, My Orders showed the same order, and status checks reported READY pending manual KakaoPay approval. The original reported order was found in development and remained saved and awaiting payment. API and batch TypeScript, backend build, 387 backend tests and the frontend production build passed. Four opt-in database tests were skipped.
+
 ## Gemini shopping assistant and responsive chat — 2026-12-07
 
 The existing authenticated `askChatbot` mutation uses Gemini 3.5 Flash-Lite for general advice. The backend caps output at 200 tokens, validates up to six messages and 500 characters per user message, and limits each account to five requests per rolling minute and 30 per rolling 24 hours per process. Product recommendations and bare-budget follow-ups use read-only catalog matches from ProductService. Missing credentials and provider failures return short customer messages. Backend logs record sanitized failure categories and HTTP status. See [environment setup](../ENVIRONMENT_SETUP.md#ai-shopping-assistant).

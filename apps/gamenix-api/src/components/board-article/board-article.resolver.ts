@@ -16,6 +16,8 @@ import { ObjectId } from 'mongoose';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { MemberType } from '../../libs/enums/member.enum';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { Member } from '../../libs/dto/member/member';
+import { assertCommunityAvailable } from '../../libs/community';
 
 @Resolver()
 export class BoardArticleResolver {
@@ -27,6 +29,7 @@ export class BoardArticleResolver {
         @Args('input') input: BoardArticleInput,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
+        assertCommunityAvailable();
         console.log('Mutation: createBoardArticle');
         return await this.boardArticleService.createBoardArticle(memberId, input);
     }
@@ -35,11 +38,12 @@ export class BoardArticleResolver {
     @Query((returns) => BoardArticle)
     public async getBoardArticle(
         @Args('articleId') input: string,
-        @AuthMember('_id') memberId: ObjectId,
+        @AuthMember() member: Pick<Member, '_id' | 'memberType'> | null,
     ): Promise<BoardArticle> {
+        assertCommunityAvailable(member?.memberType);
         console.log('Query: getBoardArticle');
         const articleId = shapeIntoMongoObjectId(input);
-        return await this.boardArticleService.getBoardArticle(memberId, articleId);
+        return await this.boardArticleService.getBoardArticle(member?._id ?? null, articleId);
     }
 
     @UseGuards(AuthGuard)
@@ -48,6 +52,7 @@ export class BoardArticleResolver {
         @Args('input') input: BoardArticleUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
+        assertCommunityAvailable();
         console.log('Mutation: updateBoardArticle');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.boardArticleService.updateBoardArticle(memberId, input);
@@ -57,10 +62,11 @@ export class BoardArticleResolver {
     @Query((returns) => BoardArticles)
     public async getBoardArticles(
         @Args('input') input: BoardArticlesInquiry,
-        @AuthMember('_id') memberId: ObjectId,
+        @AuthMember() member: Pick<Member, '_id' | 'memberType'> | null,
     ): Promise<BoardArticles> {
+        assertCommunityAvailable(member?.memberType);
         console.log('Query: getBoardArticles');
-        return await this.boardArticleService.getBoardArticles(memberId, input);
+        return await this.boardArticleService.getBoardArticles(member?._id ?? null, input);
     }
 
     @UseGuards(AuthGuard)
@@ -69,6 +75,7 @@ export class BoardArticleResolver {
         @Args('articleId') input: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
+        assertCommunityAvailable();
         console.log('Mutation: likeTargetBoardArticle');
         const likeRefId = shapeIntoMongoObjectId(input);
         return await this.boardArticleService.likeTargetBoardArticle(memberId, likeRefId);

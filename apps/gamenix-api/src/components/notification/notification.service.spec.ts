@@ -174,6 +174,46 @@ describe('NotificationService', () => {
         );
     });
 
+    it('excludes article notifications before pagination, counting, and read-all when requested', async () => {
+        const excluded = { $nor: [{ notificationGroup: NotificationGroup.ARTICLE }, { articleId: { $ne: null } }] };
+        const unread = { receiverId: recipientId, notificationStatus: NotificationStatus.WAIT, ...excluded };
+
+        await service.getNotifications(recipientId, { page: 1, limit: 5 }, true);
+        expect(notifications.aggregate.mock.calls[0][0][0]).toEqual({
+            $match: { receiverId: recipientId, ...excluded },
+        });
+        await service.getUnreadNotificationsCount(recipientId, true);
+        expect(notifications.countDocuments).toHaveBeenCalledWith(unread);
+        await service.markAllNotificationsRead(recipientId, true);
+        expect(notifications.updateMany).toHaveBeenCalledWith(unread, {
+            $set: { notificationStatus: NotificationStatus.READ },
+        });
+    });
+
+    it('suppresses article notifications and socket events while the API flag is disabled', async () => {
+        const previousFlag = process.env.COMMUNITY_ENABLED;
+        try {
+            process.env.COMMUNITY_ENABLED = 'false';
+            await expect(
+                service.createNotification({
+                    notificationType: NotificationType.COMMENT,
+                    notificationGroup: NotificationGroup.ARTICLE,
+                    notificationTitle: 'New article comment',
+                    receiverId: recipientId,
+                }),
+            ).resolves.toBe(false);
+            expect(notifications.create).not.toHaveBeenCalled();
+            expect(socket.sendNotification).not.toHaveBeenCalled();
+            await service.getUnreadNotificationsCount(recipientId, false);
+            expect(notifications.countDocuments).toHaveBeenCalledWith(
+                expect.objectContaining({ $nor: expect.any(Array) }),
+            );
+        } finally {
+            if (previousFlag === undefined) delete process.env.COMMUNITY_ENABLED;
+            else process.env.COMMUNITY_ENABLED = previousFlag;
+        }
+    });
+
     it('exposes only the authenticated inbox operations in GraphQL', async () => {
         const module = await Test.createTestingModule({
             imports: [GraphQLModule.forRoot({ driver: ApolloDriver, autoSchemaFile: true })],

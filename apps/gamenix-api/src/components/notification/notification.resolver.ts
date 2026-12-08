@@ -23,16 +23,20 @@ export class NotificationResolver {
     public async getNotifications(
         @Args('input') input: NotificationsInquiry,
         @AuthMember('_id') memberId: Types.ObjectId,
+        @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
     ): Promise<Notifications> {
         console.log('Query: getNotifications');
-        return await this.notificationService.getNotifications(memberId, input);
+        return await this.notificationService.getNotifications(memberId, input, excludeCommunity);
     }
 
     @UseGuards(AuthGuard)
     @Query(() => Int)
-    public async getUnreadNotificationsCount(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
+    public async getUnreadNotificationsCount(
+        @AuthMember('_id') memberId: Types.ObjectId,
+        @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
+    ): Promise<number> {
         console.log('Query: getUnreadNotificationsCount');
-        return await this.notificationService.getUnreadNotificationsCount(memberId);
+        return await this.notificationService.getUnreadNotificationsCount(memberId, excludeCommunity);
     }
 
     @UseGuards(AuthGuard)
@@ -47,8 +51,11 @@ export class NotificationResolver {
 
     @UseGuards(AuthGuard)
     @Mutation(() => Int)
-    public async markAllNotificationsRead(@AuthMember('_id') memberId: Types.ObjectId): Promise<number> {
+    public async markAllNotificationsRead(
+        @AuthMember('_id') memberId: Types.ObjectId,
+        @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
+    ): Promise<number> {
         console.log('Mutation: markAllNotificationsRead');
-        return await this.notificationService.markAllNotificationsRead(memberId);
+        return await this.notificationService.markAllNotificationsRead(memberId, excludeCommunity);
     }
 }

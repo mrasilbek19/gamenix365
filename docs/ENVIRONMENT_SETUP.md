@@ -2,6 +2,17 @@
 
 Set backend secrets in the host secret manager or the local backend `.env`. Use the storefront’s `.env.local` locally and deployment build variables for public frontend settings. Use a distinct `SECRET_TOKEN` and uploads directory for each backend environment.
 
+## Community availability
+
+| Setting | Hide Community | Restore Community |
+| --- | --- | --- |
+| Frontend build environment | `NEXT_PUBLIC_COMMUNITY_ENABLED=false` | `NEXT_PUBLIC_COMMUNITY_ENABLED=true` |
+| API runtime environment | `COMMUNITY_ENABLED=false` | `COMMUNITY_ENABLED=true` |
+
+For a hidden rollout, set both flags and deploy the API before publishing the frontend build. The frontend redirects Community board URLs and article tabs to the localized homepage. The API flag restricts public article and article-comment operations and excludes Community notifications. The admin Community dashboard still supports article previews and moderation.
+
+To restore Community, set the API flag to `true` and restart the API. Then set the frontend flag to `true`, rebuild, and redeploy the frontend. The frontend defaults to hidden when its setting is omitted. The API defaults to enabled when its setting is omitted, so set the runtime flag explicitly for the hidden rollout. Existing Community records are retained and require no migration.
+
 ## MongoDB and browser origins
 
 | Backend mode | URI variable | Database | Suggested database user |
@@ -38,6 +49,8 @@ To verify separation, connect privately with each environment’s own URI. In `m
 2. In **통합 조회 → 통합 결제**, enable the test-transaction filter. Open a KakaoPay test transaction from that exact store and channel and copy **가맹점 거래번호** (the V2 `paymentId`). If the list is empty, generate a test transaction through the merchant’s approved test integration outside Gamenix checkout. Set its ID as `PORTONE_TEST_PROOF_PAYMENT_ID`. The API retrieves this record and requires the configured store, channel key, `TEST` type, and KakaoPay provider before checkout can open.
 3. In **결제 연동 → 연동 정보 → 결제알림(Webhook) 관리 → V2 테스트**, set the URL to the staging API’s HTTPS origin plus `/webhooks/portone`. Select JSON and save. Put the TEST signing secret in `PORTONE_WEBHOOK_SECRET`. This is separate from the REST API secret. Check the console’s delivery report and verify a paid and a cancelled delivery using fresh staging orders.
 4. Roll out the API first, then build and deploy the storefront with matching public IDs. Test one purchase with the browser closed and a separate full refund before shipment. Confirm the provider state and the local order state, stock, and points before and after retrying. The API disables checkout in production mode.
+
+Local development can use browser return and **Check payment status** with the same verified KakaoPay TEST channel. The webhook signing secret is optional for local browser checkout and required in staging. For a localhost payment interrupted after authorization, reopen the saved order and check its payment status.
 
 | Backend variables | Frontend build variables |
 |---|---|

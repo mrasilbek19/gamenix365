@@ -52,9 +52,11 @@ export class PortoneService implements OnModuleInit {
     }
 
     public get checkoutConfigured(): boolean {
+        const development = (process.env.NODE_ENV ?? 'development') === 'development';
         return (
             this.configured &&
-            Boolean(process.env.PORTONE_TEST_PROOF_PAYMENT_ID?.trim() && process.env.PORTONE_WEBHOOK_SECRET?.trim())
+            Boolean(process.env.PORTONE_TEST_PROOF_PAYMENT_ID?.trim()) &&
+            (development || Boolean(process.env.PORTONE_WEBHOOK_SECRET?.trim()))
         );
     }
 

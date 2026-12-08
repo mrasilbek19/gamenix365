@@ -4,11 +4,12 @@ import { Model, Types } from 'mongoose';
 import { Notification, Notifications } from '../../libs/dto/notification/notification';
 import { NotificationInput, NotificationsInquiry } from '../../libs/dto/notification/notification.input';
 import { NotificationUpdate } from '../../libs/dto/notification/notification.update';
-import { NotificationStatus } from '../../libs/enums/notification.enum';
+import { NotificationGroup, NotificationStatus } from '../../libs/enums/notification.enum';
 import { Direction } from '../../libs/enums/common.enum';
 import { shapeIntoMongoObjectId } from '../../libs/config';
 import { T } from '../../libs/types/common';
 import { SocketGateway } from '../../socket/socket.gateway';
+import { isCommunityEnabled } from '../../libs/community';
 
 @Injectable()
 export class NotificationService {
@@ -19,6 +20,8 @@ export class NotificationService {
 
     // Notification failures must not fail the business operation that triggered them.
     public async createNotification(input: NotificationInput): Promise<boolean> {
+        if (!isCommunityEnabled() && (input.articleId || input.notificationGroup === NotificationGroup.ARTICLE))
+            return false;
         // Nobody should be notified about their own action.
         if (input.authorId && String(input.authorId) === String(input.receiverId)) return false;
 
@@ -32,9 +35,13 @@ export class NotificationService {
         }
     }
 
-    public async getNotifications(receiverId: Types.ObjectId, input: NotificationsInquiry): Promise<Notifications> {
+    public async getNotifications(
+        receiverId: Types.ObjectId,
+        input: NotificationsInquiry,
+        excludeCommunity?: boolean,
+    ): Promise<Notifications> {
         receiverId = shapeIntoMongoObjectId(receiverId);
-        const match: T = { receiverId: receiverId };
+        const match: T = { receiverId: receiverId, ...this.communityFilter(excludeCommunity) };
         if (input.search?.notificationGroup) match.notificationGroup = input.search.notificationGroup;
         if (input.search?.notificationStatus) match.notificationStatus = input.search.notificationStatus;
         const { createdAtFrom, createdAtTo } = input.search ?? {};
@@ -65,10 +72,14 @@ export class NotificationService {
         return result[0] ?? { list: [], metaCounter: [] };
     }
 
-    public async getUnreadNotificationsCount(receiverId: Types.ObjectId): Promise<number> {
+    public async getUnreadNotificationsCount(receiverId: Types.ObjectId, excludeCommunity?: boolean): Promise<number> {
         receiverId = shapeIntoMongoObjectId(receiverId);
         return await this.notificationModel
-            .countDocuments({ receiverId: receiverId, notificationStatus: NotificationStatus.WAIT })
+            .countDocuments({
+                receiverId: receiverId,
+                notificationStatus: NotificationStatus.WAIT,
+                ...this.communityFilter(excludeCommunity),
+            })
             .exec();
     }
 
@@ -79,7 +90,7 @@ export class NotificationService {
         // receiverId in the filter keeps a member from touching someone else's inbox.
         const result: Notification = await this.notificationModel
             .findOneAndUpdate(
-                { _id: notificationId, receiverId: receiverId },
+                { _id: notificationId, receiverId: receiverId, ...this.communityFilter() },
                 { $set: { notificationStatus: input.notificationStatus } },
                 { new: true, runValidators: true },
             )
@@ -89,15 +100,25 @@ export class NotificationService {
         return result;
     }
 
-    public async markAllNotificationsRead(receiverId: Types.ObjectId): Promise<number> {
+    public async markAllNotificationsRead(receiverId: Types.ObjectId, excludeCommunity?: boolean): Promise<number> {
         receiverId = shapeIntoMongoObjectId(receiverId);
         const result = await this.notificationModel
             .updateMany(
-                { receiverId: receiverId, notificationStatus: NotificationStatus.WAIT },
+                {
+                    receiverId: receiverId,
+                    notificationStatus: NotificationStatus.WAIT,
+                    ...this.communityFilter(excludeCommunity),
+                },
                 { $set: { notificationStatus: NotificationStatus.READ } },
             )
             .exec();
 
         return result.modifiedCount;
+    }
+
+    private communityFilter(excludeCommunity?: boolean): T {
+        return excludeCommunity || !isCommunityEnabled()
+            ? { $nor: [{ notificationGroup: NotificationGroup.ARTICLE }, { articleId: { $ne: null } }] }
+            : {};
     }
 }
