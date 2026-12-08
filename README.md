@@ -60,6 +60,17 @@ npx nest build gamenix-batch
 ```
 The pre-cleanup test tooling is recoverable from checkpoint 19f405d. See the [deployment verification report](docs/DEPLOYMENT_REPORT.md) for baseline results and local production smoke checks.
 
+## Run the backend with Docker Compose
+
+Compose loads `.env` by default. Set `GAMENIX_ENV_FILE` to use a separate private file based on [the production template](.env.production.example). Both services run in production mode. Set a reachable replica-set `MONGO_PROD` URI, two distinct JWT secrets of at least 32 characters, and the exact HTTPS storefront origin in `BROWSER_ORIGINS`.
+
+```bash
+docker compose up --build --force-recreate -d
+docker compose logs -f gamenix-api gamenix-batch
+```
+
+The API listens on host port `4001` and batch on `4002`, both on loopback. If you serve the API through host Nginx, point its upstream to `127.0.0.1:4001`. New uploads go to the Docker-managed `gamenix365_uploads` volume. The volume starts empty and persists across container replacements. Keep it when removing containers if you want to retain those uploads.
+
 ## Google and SMTP
 
 In Google Cloud Console, open **Google Auth Platform → Branding** and configure the app. Set the audience and add test users if the app is in testing. Under **Clients**, create a **Web application** client and add each frontend's exact scheme, host and port under **Authorized JavaScript origins**. For local development include `http://localhost` and `http://localhost:3000`. Put the same client ID in backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. Rebuild the frontend when its public variables change. The existing flow verifies ID tokens and only needs the client ID. [Google setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
