@@ -6,6 +6,7 @@ import { AuthService, SessionMember } from '../components/auth/auth.service';
 import { Member } from '../libs/dto/member/member';
 import { IncomingMessage } from 'http';
 import { browserOrigins } from '../libs/browser-origins';
+import { isCommunityEnabled } from '../libs/community';
 import { Types } from 'mongoose';
 import { Notification } from '../libs/dto/notification/notification';
 
@@ -48,6 +49,7 @@ export class SocketGateway implements OnGatewayInit {
 
     this.summaryClient++;
     this.clientsAuthMap.set(client, null);
+    if (!isCommunityEnabled()) return;
     this.emitMessage({ event: 'info', totalClients: this.summaryClient, memberData: null, action: 'joined' });
     client.send(JSON.stringify({ event: 'getMessages', list: this.messagesList }));
   }
@@ -72,8 +74,7 @@ export class SocketGateway implements OnGatewayInit {
     this.summaryClient--;
     this.clientsAuthMap.delete(client);
 
-    const clientNick: string = authMember?.memberNick ?? 'Guest';
-    this.logger.verbose(`Disconnection [${clientNick}] & total [${this.summaryClient}]`);
+    if (!isCommunityEnabled()) return;
 
     const infoMsg: InfoPayload = {
       event: 'info',
@@ -86,7 +87,13 @@ export class SocketGateway implements OnGatewayInit {
 
   @SubscribeMessage('message')
   public async handleMessage(client: WebSocket, payload: string): Promise<void> {
-    if (!this.clientsAuthMap.has(client) || typeof payload !== 'string' || !payload.trim() || payload.length > 1000)
+    if (
+      !isCommunityEnabled() ||
+      !this.clientsAuthMap.has(client) ||
+      typeof payload !== 'string' ||
+      !payload.trim() ||
+      payload.length > 1000
+    )
       return;
     const session = this.clientsAuthMap.get(client);
     let member: Member | null = null;

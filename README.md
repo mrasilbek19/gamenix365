@@ -2,7 +2,7 @@
 
 Gamenix365 is a NestJS/Apollo marketplace. The API handles accounts, products, orders, fulfillment and community. The batch app recomputes rankings. [Order System 2.0](docs/ai/ORDER_SYSTEM_2.md) documents the lifecycle.
 
-[Consolidated environment setup](docs/ENVIRONMENT_SETUP.md)
+[Hostinger deployment](DEPLOYMENT.md) · [Environment setup](docs/ENVIRONMENT_SETUP.md)
 
 ## Isolate MongoDB before running the app
 
@@ -57,12 +57,8 @@ npx tsc -p apps/gamenix-api/tsconfig.app.json --noEmit
 npx tsc -p apps/gamenix-batch/tsconfig.app.json --noEmit
 npx nest build gamenix-api
 npx nest build gamenix-batch
-npm test -- --runInBand
-npm run test:e2e -- --runInBand
-npx jest --runInBand --config apps/gamenix-batch/test/jest-e2e.json
 ```
-
-The HTTP smoke tests exercise the actual controllers without MongoDB. The member integration suite uses `MEMBER_TEST_MONGO_URI` only when set. Point it at a disposable local replica set. It creates and drops a randomly named test database. Run payment acceptance using a fresh KRW test order and a verified KakaoPay TEST channel. [Payment setup](../gamenix365-next/docs/KAKAOPAY_SETUP.md)
+The pre-cleanup test tooling is recoverable from checkpoint 19f405d. See the [deployment verification report](docs/DEPLOYMENT_REPORT.md) for baseline results and local production smoke checks.
 
 ## Google and SMTP
 

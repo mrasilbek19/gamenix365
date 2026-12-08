@@ -1,5 +1,9 @@
 # Completed tasks and evidence ledger
 
+## Repository cleanup and Hostinger VPS preparation — 2026-12-08
+
+Both modification branches have local checkpoints with their pre-cleanup test suites. All 393 backend tests, marketplace acceptance checks with a disposable database, and eight frontend regression scripts passed before the suites were archived. Clean production builds, PM2 startup, and desktop and mobile smoke checks passed. The release is blocked on remaining production dependency advisories and VPS verification. See the [deployment guide](../../DEPLOYMENT.md) and [verification report](../DEPLOYMENT_REPORT.md).
+
 ## Community deployment flags — 2026-12-08
 
 The storefront hides the Community boards, article links and notifications when `NEXT_PUBLIC_COMMUNITY_ENABLED` is false. Public article URLs and the article tabs in My Page and member profiles redirect to the localized homepage. The API runtime flag `COMMUNITY_ENABLED=false` gates public article and article-comment requests. Admins can still preview and moderate articles and their comments from the dashboard. The flags preserve existing Community records. See the [deployment settings](../ENVIRONMENT_SETUP.md#community-availability) for the rollout and restoration steps.

@@ -67,15 +67,9 @@ In Google Cloud Console, use **Google Auth Platform → Branding** to set the ap
 
 Verify a sender mailbox or domain in the SMTP provider console and create an SMTP credential for that sender. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` privately on the API. Port 587 uses mandatory STARTTLS. Port 465 uses implicit TLS. Test password reset and a staging order invoice with a mailbox you control. [Nodemailer SMTP settings](https://nodemailer.com/smtp)
 
-## Repeatable local acceptance
+## Archived acceptance tests
 
-Start a disposable local replica set as described in the [backend README](../README.md). Run:
-
-```sh
-ACCEPTANCE_MONGO_URI='mongodb://127.0.0.1:27018/?replicaSet=gamenixDev' npm run test:acceptance
-```
-
-The script requires an unauthenticated loopback replica set, creates a randomly named database, listens on an ephemeral local port, and drops only its own database. PortOne responses and signatures are fixtures. The test exercises real NestJS and MongoDB, including account approval, role isolation, failed preparation, checkout replay, last-item refund recovery, fulfillment, pickup, support, and session invalidation.
+The deployment cleanup removed the local test tooling. The pre-cleanup backend checkpoint is `19f405d`. Use that recorded source and a disposable loopback MongoDB replica set if you need to reproduce the acceptance suite. See the [deployment verification report](DEPLOYMENT_REPORT.md) for the recorded results.
 
 ## AI shopping assistant
 

@@ -24,9 +24,10 @@ import { shapeIntoMongoObjectId } from '../../libs/config';
 import { WithoutGuard } from '../auth/guards/without.guard';
 import { Message } from '../../libs/enums/common.enum';
 import { GraphQLUpload, FileUpload } from 'graphql-upload';
+import { join } from 'node:path';
 import { randomUUID } from 'crypto';
 import { mkdir, open, unlink } from 'fs/promises';
-import { imageExtension, uploadMaxBytes, uploadMaxFiles } from '../../libs/uploads';
+import { imageExtension, uploadDirectory, uploadMaxBytes, uploadMaxFiles } from '../../libs/uploads';
 
 @Resolver(() => Member)
 export class MemberResolver {
@@ -66,13 +67,11 @@ export class MemberResolver {
 
     @Mutation(() => Member)
     public async signup(@Args('input') input: MemberInput): Promise<Member> {
-        console.log('Mutation: signup');
         return await this.memberService.signup(input);
     }
 
     @Mutation(() => Member)
     public async login(@Args('input') input: LoginInput): Promise<Member> {
-        console.log('Mutation: login');
         return await this.memberService.login(input);
     }
 
@@ -97,7 +96,6 @@ export class MemberResolver {
         @Args('input') input: MemberUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Member> {
-        console.log('Mutation: updateMember');
         if (input.shopName !== undefined && String(input._id) !== String(memberId)) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
@@ -115,8 +113,6 @@ export class MemberResolver {
     @UseGuards(AuthGuard)
     @Query(() => String)
     public async checkAuth(@AuthMember('memberNick') memberNick: string): Promise<string> {
-        console.log('Query: checkAuth');
-        console.log(' ----------------------> ', memberNick);
         return `Hi ${memberNick}`;
     }
 
@@ -124,15 +120,12 @@ export class MemberResolver {
     @UseGuards(RolesGuard)
     @Query(() => String)
     public async checkAuthRoles(@AuthMember() authmember: Member): Promise<string> {
-        console.log('Query: checkAuthRoles');
-        console.log(' ----------------------> ', authmember.memberType);
         return `Hi ${authmember.memberNick} you are ${authmember.memberType} (memberId: ${authmember._id})`;
     }
 
     @UseGuards(WithoutGuard)
     @Query(() => Member)
     public async getMember(@Args('memberId') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Member> {
-        console.log('Query: getMember');
         const targetId = shapeIntoMongoObjectId(input);
         return await this.memberService.getMember(memberId, targetId);
     }
@@ -143,7 +136,6 @@ export class MemberResolver {
         @Args('input') input: AgentsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Members> {
-        console.log('Query: getAgents');
         return await this.memberService.getAgents(memberId, input);
     }
 
@@ -153,7 +145,6 @@ export class MemberResolver {
         @Args('memberId') input: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Member> {
-        console.log('Mutation: likeTargetMember');
         const likeRefId = shapeIntoMongoObjectId(input);
         return await this.memberService.likeTargetMember(memberId, likeRefId);
     }
@@ -163,14 +154,12 @@ export class MemberResolver {
     @UseGuards(RolesGuard)
     @Query(() => Members)
     public async getAllMembersByAdmin(@Args('input') input: MembersInquiry): Promise<Members> {
-        console.log('Query: getAllMembersByAdmin');
         return await this.memberService.getAllMembersByAdmin(input);
     }
     @Roles(MemberType.ADMIN)
     @UseGuards(RolesGuard)
     @Mutation(() => Member)
     public async updateMemberByAdmin(@Args('input') input: MemberUpdate): Promise<Member> {
-        console.log('Mutation: updateMember');
         return this.memberService.updateMemberByAdmin(input);
     }
 
@@ -185,9 +174,9 @@ export class MemberResolver {
         }
         if (!files.length || files.length > uploadMaxFiles) throw new BadRequestException('Invalid upload count');
 
-        const directory = `uploads/${target}`;
+        const directory = join(uploadDirectory(), target);
         await mkdir(directory, { recursive: true });
-        const paths: string[] = [];
+        const filenames: string[] = [];
         try {
             for (const file of files) {
                 const { createReadStream } = await file;
@@ -201,18 +190,18 @@ export class MemberResolver {
                 const image = Buffer.concat(chunks, bytes);
                 const extension = imageExtension(image);
                 if (!extension) throw new BadRequestException(Message.PROVIDE_ALLOWED_FORMAT);
-                const path = `${directory}/${randomUUID()}.${extension}`;
-                const output = await open(path, 'wx');
-                paths.push(path);
+                const filename = randomUUID() + '.' + extension;
+                const output = await open(join(directory, filename), 'wx');
+                filenames.push(filename);
                 try {
                     await output.writeFile(image);
                 } finally {
                     await output.close();
                 }
             }
-            return paths;
+            return filenames.map((filename) => 'uploads/' + target + '/' + filename);
         } catch (error) {
-            await Promise.allSettled(paths.map((path) => unlink(path)));
+            await Promise.allSettled(filenames.map((filename) => unlink(join(directory, filename))));
             throw error;
         }
     }

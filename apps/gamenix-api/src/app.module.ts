@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, ServiceUnavailableException } from '@nestjs/common';
+import { unwrapResolverError } from '@apollo/server/errors';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule } from '@nestjs/config';
@@ -9,6 +10,7 @@ import { ComponentsModule } from './components/components.module';
 import { DatabaseModule } from './database/database.module';
 import { T } from './libs/types/common';
 import { SocketModule } from './socket/socket.module';
+import { Message } from './libs/enums/common.enum';
 
 @Module({
   imports: [
@@ -16,20 +18,31 @@ import { SocketModule } from './socket/socket.module';
     GraphQLModule.forRoot({
       driver: ApolloDriver,
       playground: process.env.NODE_ENV === 'development',
+      introspection: process.env.NODE_ENV !== 'production',
       uploads: false,
       autoSchemaFile: true,
-      formatError: (error: T) => {
+      formatError: (error: T, originalError: unknown) => {
+        const code = error?.extensions?.code;
+        const production = process.env.NODE_ENV === 'production';
+        const serviceUnavailable = unwrapResolverError(originalError) instanceof ServiceUnavailableException;
+        const message =
+          error?.extensions?.exception?.response?.message || error?.extensions?.response?.message || error?.message;
         const graphQLFormattedError = {
-          code: error?.extensions.code,
+          code,
           message:
-            error?.extensions?.exception?.response?.message || error?.extensions?.response?.message || error?.message,
-          extensions: {
-            code: error?.extensions.code,
-          },
+            production && code === 'BAD_USER_INPUT'
+              ? 'Invalid input. Check the submitted fields.'
+              : production &&
+                  code === 'INTERNAL_SERVER_ERROR' &&
+                  !serviceUnavailable &&
+                  !Object.values(Message).includes(message)
+                ? 'Internal server error.'
+                : message,
+          extensions: { code },
         };
 
         // Variable-coercion errors can include callback tokens before interceptors run.
-        console.log('GRAPHQL GLOBAL ERR:', graphQLFormattedError.code);
+        if (code === 'INTERNAL_SERVER_ERROR' && !serviceUnavailable) console.error('GraphQL request failed:', code);
         return graphQLFormattedError;
       },
     }),
