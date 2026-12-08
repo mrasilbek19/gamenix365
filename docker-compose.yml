@@ -19,7 +19,7 @@ services:
     networks:
       - monorepo-network
 
-    command: bash -c "npm ci && npm run build && npm run start:prod"
+    command: bash -c "npm ci --engine-strict && npm run build && npm run start:prod"
 
   gamenix-batch:
     container_name: gamenix-batch
@@ -39,7 +39,7 @@ services:
     networks:
       - monorepo-network
 
-    command: bash -c "npm ci && npm run build -- gamenix-batch && npm run start:prod:batch"
+    command: bash -c "npm ci --engine-strict && npm run build -- gamenix-batch && npm run start:prod:batch"
 
 volumes:
   uploads:
