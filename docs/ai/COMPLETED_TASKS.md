@@ -1,5 +1,11 @@
 # Completed tasks and evidence ledger
 
+## Access and refresh token authentication — 2026-12-08
+
+Petora provided the Nest JWT, member resolver/service, and Apollo patterns. Its reference repos contain a 14-day JWT and an inactive Apollo refresh stub. Gamenix now issues a 15-minute bearer JWT and rotates a host-only HttpOnly refresh cookie against a MongoDB session record containing its hash. All tokens stop at the original 24-hour deadline. Existing account-wide revocation through member session version is retained. A password change replaces the current session within its original deadline and revokes previous credentials. Pending shops retain existing restrictions. The storefront keeps access JWTs in memory, shares one in-flight refresh, retries an authentication failure once, clears Apollo state on session loss, and reconnects the existing WebSocket with the new access token. Community stays disabled in the deployment configuration.
+
+The isolated HTTPS build verified production 900/86400-second claims, the Secure cookie, credentialed CORS, and the TTL index. Shortened sessions verified real expiry, replay and concurrent rotation rejection, logout, password change, USER/SHOP/ADMIN permissions, pending shop restrictions, and refresh rejection for blocked and deleted members. Chrome verified login, simultaneous GraphQL failures sharing one refresh, one retry per failed request, session restore after reload, logout, protected-route login redirection after revocation, and private notification delivery on the refreshed socket. The API, batch, and frontend TypeScript checks and production builds passed. Set the deployment secret pair and confirm cookies and WSS on the VPS. See [environment setup](../ENVIRONMENT_SETUP.md#browser-authentication).
+
 ## Repository cleanup and Hostinger VPS preparation — 2026-12-08
 
 Both modification branches have local checkpoints with their pre-cleanup test suites. All 393 backend tests, marketplace acceptance checks with a disposable database, and eight frontend regression scripts passed before the suites were archived. Clean production builds, PM2 startup, and desktop and mobile smoke checks passed. The release is blocked on remaining production dependency advisories and VPS verification. See the [deployment guide](../../DEPLOYMENT.md) and [verification report](../DEPLOYMENT_REPORT.md).

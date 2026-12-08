@@ -85,9 +85,7 @@ export class MemberService {
         if (memberType === MemberType.SHOP) (input as T).memberStatus = MemberStatus.PENDING;
         input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         try {
-            const result = await this.memberModel.create(input);
-            result.accessToken = await this.authService.createToken(result);
-            return result;
+            return await this.memberModel.create(input);
         } catch (err) {
             if (err.code === 11000 && (err.keyPattern?.memberEmail || err.keyValue?.memberEmail)) {
                 throw new BadRequestException(Message.USED_MEMBER_EMAIL);
@@ -98,7 +96,7 @@ export class MemberService {
 
     public async login(input: LoginInput): Promise<Member> {
         const { memberNick, memberPassword } = input;
-        const response: Member = await this.memberModel.findOne({ memberNick }).select('+memberPassword').exec();
+        const response: Member = await this.memberModel.findOne({ memberNick, deletedAt: null }).select('+memberPassword').exec();
 
         if (!response || response.memberStatus === MemberStatus.DELETE) {
             throw new InternalServerErrorException(Message.NO_MEMBER_NICK);
@@ -111,7 +109,6 @@ export class MemberService {
         const isMatch = await this.authService.comparePassword(memberPassword, response.memberPassword);
         if (!isMatch) throw new InternalServerErrorException(Message.WRONG_PASSWORD);
 
-        response.accessToken = await this.authService.createToken(response);
 
         return response;
     }
@@ -157,7 +154,6 @@ export class MemberService {
         ) {
             throw new UnauthorizedException('This account cannot use Google sign-in.');
         }
-        response.accessToken = await this.authService.createToken(response);
         return response;
     }
 
@@ -292,13 +288,18 @@ export class MemberService {
         return createHash('sha256').update(resetToken).digest('hex');
     }
 
-    public async updateMember(memberId: ObjectId, input: MemberUpdate): Promise<Member> {
+    public async updateMember(memberId: ObjectId, input: MemberUpdate, sessionVersion = 0): Promise<Member> {
         if (input.memberType !== undefined || input.memberStatus !== undefined) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
         this.prepareMemberEmail(input);
         this.prepareShopName(input);
-        const search: T = { _id: memberId, memberStatus: MemberStatus.ACTIVE };
+        const search: T = {
+            _id: memberId,
+            memberStatus: MemberStatus.ACTIVE,
+            deletedAt: null,
+            sessionVersion: sessionVersion || { $in: [0, null] },
+        };
         if (input.shopName !== undefined) {
             if (input._id !== undefined && String(input._id) !== String(memberId)) {
                 throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
@@ -334,7 +335,6 @@ export class MemberService {
                 .exec()
                 .catch(() => undefined);
         }
-        result.accessToken = await this.authService.createToken(result);
 
         return result;
     }

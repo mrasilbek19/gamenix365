@@ -52,7 +52,7 @@ Next.js moved from 14.2.0 to 15.5.29. Targeted fixes also updated Swiper, Axios,
 
 ## Configuration and release gates
 
-- Backend production requires `MONGO_PROD`, `SECRET_TOKEN`, `BROWSER_ORIGINS` and an absolute writable `UPLOADS_DIR`. The template pins the loopback hosts and ports and sets `COMMUNITY_ENABLED=false`.
+- Backend production requires `MONGO_PROD`, `SECRET_TOKEN`, `REFRESH_SECRET_TOKEN`, `BROWSER_ORIGINS` and an absolute writable `UPLOADS_DIR`. The template pins the loopback hosts and ports and sets `COMMUNITY_ENABLED=false`.
 - Storefront production needs `REACT_APP_API_URL`, `REACT_APP_API_GRAPHQL_URL`, and `REACT_APP_API_WS` at build time, with `NEXT_PUBLIC_COMMUNITY_ENABLED=false`. Configure Google client IDs, SMTP or Gemini only for services in use. Keep PortOne credentials in isolated test staging and production payment execution disabled. [Environment variable reference](ENVIRONMENT_SETUP.md)
 - Hostinger files are `DEPLOYMENT.md`, `deploy/nginx.conf`, `ecosystem.config.js`, and `.env.production.example` in both repositories. The guide covers provisioning, DNS and HTTPS, persistent uploads, process and log management, release updates and rollback. [Manual Hostinger deployment guide](../DEPLOYMENT.md)
 

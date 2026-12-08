@@ -1,7 +1,7 @@
-import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Context, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { MemberService } from './member.service';
 import { AuthService, SessionMember } from '../auth/auth.service';
-import { BadRequestException, SetMetadata, UseGuards } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, SetMetadata, UseGuards } from '@nestjs/common';
 import {
     AgentsInquiry,
     GoogleLoginInput,
@@ -24,10 +24,22 @@ import { shapeIntoMongoObjectId } from '../../libs/config';
 import { WithoutGuard } from '../auth/guards/without.guard';
 import { Message } from '../../libs/enums/common.enum';
 import { GraphQLUpload, FileUpload } from 'graphql-upload';
+import type { Request, Response } from 'express';
+import { browserOrigins } from '../../libs/browser-origins';
+import { jwtSettings } from '../auth/auth.config';
 import { join } from 'node:path';
 import { randomUUID } from 'crypto';
 import { mkdir, open, unlink } from 'fs/promises';
 import { imageExtension, uploadDirectory, uploadMaxBytes, uploadMaxFiles } from '../../libs/uploads';
+
+type AuthContext = { req: Request; res: Response };
+const refreshCookie = 'gamenix_refresh';
+const refreshCookieOptions = () => ({
+    httpOnly: true,
+    secure: jwtSettings().secure,
+    sameSite: 'lax' as const,
+    path: '/graphql',
+});
 
 @Resolver(() => Member)
 export class MemberResolver {
@@ -61,18 +73,72 @@ export class MemberResolver {
     }
 
     @Mutation(() => Member)
-    public async loginAndSignupWithGoogle(@Args('input') input: GoogleLoginInput): Promise<Member> {
-        return await this.memberService.loginAndSignupWithGoogle(input.idToken);
+    public async loginAndSignupWithGoogle(
+        @Args('input') input: GoogleLoginInput,
+        @Context() context: AuthContext,
+    ): Promise<Member> {
+        this.checkAuthOrigin(context);
+        return this.startSession(await this.memberService.loginAndSignupWithGoogle(input.idToken), context);
     }
 
     @Mutation(() => Member)
-    public async signup(@Args('input') input: MemberInput): Promise<Member> {
-        return await this.memberService.signup(input);
+    public async signup(@Args('input') input: MemberInput, @Context() context: AuthContext): Promise<Member> {
+        this.checkAuthOrigin(context);
+        return this.startSession(await this.memberService.signup(input), context);
     }
 
     @Mutation(() => Member)
-    public async login(@Args('input') input: LoginInput): Promise<Member> {
-        return await this.memberService.login(input);
+    public async login(@Args('input') input: LoginInput, @Context() context: AuthContext): Promise<Member> {
+        this.checkAuthOrigin(context);
+        return this.startSession(await this.memberService.login(input), context);
+    }
+
+    @Mutation(() => String)
+    public async refreshAccessToken(@Context() context: AuthContext): Promise<string> {
+        this.checkAuthOrigin(context);
+        const session = await this.authService.rotateSession(this.readRefreshCookie(context.req));
+        this.writeRefreshCookie(context.res, session);
+        return session.accessToken;
+    }
+
+    @Mutation(() => Boolean)
+    public async logout(@Context() context: AuthContext): Promise<boolean> {
+        this.checkAuthOrigin(context);
+        const accessToken = /^Bearer (\S+)$/i.exec(context.req.headers.authorization ?? '')?.[1];
+        const ended = await this.authService.logout(this.readRefreshCookie(context.req), accessToken);
+        context.res.clearCookie(refreshCookie, refreshCookieOptions());
+        return ended;
+    }
+
+    private checkAuthOrigin({ req, res }: AuthContext): void {
+        const origin = req.headers.origin;
+        if (origin && !browserOrigins().includes(origin)) throw new ForbiddenException();
+        res.setHeader('Cache-Control', 'no-store');
+    }
+
+    private readRefreshCookie(req: Request): string {
+        const prefix = refreshCookie + '=';
+        return (
+            req.headers.cookie
+                ?.split(';')
+                .map((value) => value.trim())
+                .find((value) => value.startsWith(prefix))
+                ?.slice(prefix.length) ?? ''
+        );
+    }
+
+    private writeRefreshCookie(res: Response, session: { refreshToken: string; expiresAt: number }): void {
+        res.cookie(refreshCookie, session.refreshToken, {
+            ...refreshCookieOptions(),
+            expires: new Date(session.expiresAt * 1000),
+        });
+    }
+
+    private async startSession(member: Member, context: AuthContext, previousExpiry?: number): Promise<Member> {
+        const session = await this.authService.createSession(member, previousExpiry);
+        this.writeRefreshCookie(context.res, session);
+        member.accessToken = session.accessToken;
+        return member;
     }
 
     @Mutation(() => Boolean)
@@ -94,20 +160,37 @@ export class MemberResolver {
     @Mutation(() => Member)
     public async updateMember(
         @Args('input') input: MemberUpdate,
-        @AuthMember('_id') memberId: ObjectId,
+        @AuthMember() session: SessionMember,
+        @Context() context: AuthContext,
     ): Promise<Member> {
-        if (input.shopName !== undefined && String(input._id) !== String(memberId)) {
+        this.checkAuthOrigin(context);
+        if (input.shopName !== undefined && String(input._id) !== String(session._id)) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
         delete input._id;
-        return await this.memberService.updateMember(memberId, input);
+        const changedPassword = input.memberPassword !== undefined;
+        const member = await this.memberService.updateMember(session._id, input, session.sessionVersion);
+        if (changedPassword) return this.startSession(member, context, session.sessionExpiresAt);
+        member.accessToken = await this.authService.createToken(
+            member,
+            session.sessionId,
+            session.sessionExpiresAt,
+            session.exp,
+        );
+        return member;
     }
 
     @UseGuards(AuthGuard)
     @Mutation(() => Boolean)
     @SetMetadata('allowPendingShop', true)
-    public revokeSessions(@AuthMember() member: SessionMember): Promise<boolean> {
-        return this.authService.revokeSessions(member._id, member.sessionVersion);
+    public async revokeSessions(
+        @AuthMember() member: SessionMember,
+        @Context() context: AuthContext,
+    ): Promise<boolean> {
+        this.checkAuthOrigin(context);
+        const ended = await this.authService.revokeSessions(member._id, member.sessionVersion);
+        context.res.clearCookie(refreshCookie, refreshCookieOptions());
+        return ended;
     }
 
     @UseGuards(AuthGuard)

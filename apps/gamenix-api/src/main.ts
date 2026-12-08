@@ -6,20 +6,19 @@ import { ValidationPipe } from '@nestjs/common';
 import { graphqlUploadExpress } from 'graphql-upload';
 import * as express from 'express';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { jwtSettings } from './components/auth/auth.config';
 import { browserOrigins } from './libs/browser-origins';
 import { uploadDirectory, uploadMaxBytes, uploadMaxFiles } from './libs/uploads';
 
 async function bootstrap() {
   const directory = uploadDirectory();
+  jwtSettings();
   if (process.env.NODE_ENV === 'production') {
-    if ((process.env.SECRET_TOKEN?.trim().length ?? 0) < 32) {
-      throw new Error('Set a unique SECRET_TOKEN of at least 32 characters in production.');
-    }
     await access(directory, constants.R_OK | constants.W_OK);
   }
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.useGlobalPipes(new ValidationPipe());
-  app.enableCors({ origin: browserOrigins() });
+  app.enableCors({ origin: browserOrigins(), credentials: true });
 
   app.use(graphqlUploadExpress({ maxFileSize: uploadMaxBytes, maxFiles: uploadMaxFiles }));
   app.use(

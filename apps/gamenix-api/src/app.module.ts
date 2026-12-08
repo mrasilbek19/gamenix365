@@ -17,6 +17,7 @@ import { Message } from './libs/enums/common.enum';
     ConfigModule.forRoot({ ignoreEnvFile: process.env.NODE_ENV === 'test' }),
     GraphQLModule.forRoot({
       driver: ApolloDriver,
+      context: ({ req, res }) => ({ req, res }),
       playground: process.env.NODE_ENV === 'development',
       introspection: process.env.NODE_ENV !== 'production',
       uploads: false,

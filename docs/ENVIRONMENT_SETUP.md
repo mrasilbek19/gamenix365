@@ -1,6 +1,15 @@
 # Gamenix365 environment setup
 
-Set backend secrets in the host secret manager or the local backend `.env`. Use the storefront’s `.env.local` locally and deployment build variables for public frontend settings. Use a distinct `SECRET_TOKEN` and uploads directory for each backend environment.
+Set backend secrets in the host secret manager or the local backend `.env`. Use the storefront’s `.env.local` locally and deployment build variables for public frontend settings. Use distinct signing secrets and an uploads directory for each backend environment.
+
+
+## Browser authentication
+
+Set `SECRET_TOKEN` for access JWTs and `REFRESH_SECRET_TOKEN` for refresh JWTs. Generate each separately with `openssl rand -hex 32`. Set `ACCESS_TOKEN_TTL_SECONDS=900` and `REFRESH_TOKEN_TTL_SECONDS=86400`. Both staging and production require these lifetimes and distinct secrets of at least 32 characters. Existing 30-day tokens expire at rollout because the API requires the new access-token claims. Users sign in again once after deployment.
+
+Set `BROWSER_ORIGINS` to the exact storefront HTTPS origins. Build Next.js with the existing `REACT_APP_API_URL`, `REACT_APP_API_GRAPHQL_URL`, and `REACT_APP_API_WS` values targeting the HTTPS API and WSS socket. The storefront and API must share the same HTTPS site, for example `https://gamenix.example` and `https://api.gamenix.example`. For local testing use the same hostname on both ports. The host-only, HttpOnly refresh cookie is scoped to `/graphql` and uses `SameSite=Lax` and `Secure` in staging and production. The browser sends the cookie with credentialed requests. The bearer access JWT stays in browser memory and is sent to the WebSocket in its first authentication message. Nginx uses the existing API proxy and must forward `Set-Cookie` without rewriting the host or path. Keep JWT secrets in the backend environment.
+
+The API records only a hash of the current refresh token in MongoDB's `authsessions` collection. Confirm `db.authsessions.getIndexes()` includes the `expiresAt` TTL index with `expireAfterSeconds: 0`. Authentication checks expiration independently of TTL cleanup. Rotation changes the token hash while retaining the original deadline. Logout, password changes, privileged role changes, and suspension invalidate prior sessions through the member's session version. An ordinary profile edit does not extend the access token's original expiration.
 
 ## Community availability
 
