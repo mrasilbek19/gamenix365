@@ -18,7 +18,6 @@ export class ViewService {
         const existingView = await this.viewModel.findOne({ memberId, viewRefId }).exec();
         if (existingView) return null;
 
-        console.log('-- New View Insert --');
         return this.viewModel.create(input);
     }
 

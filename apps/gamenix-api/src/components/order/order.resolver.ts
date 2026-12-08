@@ -40,7 +40,6 @@ export class OrderResolver {
     @UseGuards(AuthGuard)
     @Mutation(() => Order)
     public async createOrder(@Args('input') input: OrderInput, @AuthMember('_id') memberId: ObjectId): Promise<Order> {
-        console.log('Mutation: createOrder');
         return await this.orderService.createOrder(memberId, input);
     }
 
@@ -50,14 +49,12 @@ export class OrderResolver {
         @Args('input') input: OrdersInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Order[]> {
-        console.log('Query: getMyOrders');
         return await this.orderService.getMyOrders(memberId, input);
     }
 
     @UseGuards(AuthGuard)
     @Mutation(() => Order)
     public async updateOrder(@Args('input') input: OrderUpdate, @AuthMember('_id') memberId: ObjectId): Promise<Order> {
-        console.log('Mutation: updateOrder');
         return await this.orderService.updateOrder(memberId, input);
     }
 

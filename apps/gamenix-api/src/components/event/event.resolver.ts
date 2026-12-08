@@ -25,19 +25,16 @@ export class EventResolver {
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
     public async createEvent(@Args('input') input: EventInput, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
-        console.log('Mutation: createEvent');
         return await this.eventService.createEvent(memberId, input);
     }
 
     @Query(() => Events)
     public async getEvents(@Args('input') input: EventsInquiry): Promise<Events> {
-        console.log('Query: getEvents');
         return await this.eventService.getEvents(input);
     }
 
     @Query(() => Event)
     public async getEvent(@Args('eventId') eventId: string): Promise<Event> {
-        console.log('Query: getEvent');
         return await this.eventService.getEvent(shapeIntoMongoObjectId(eventId));
     }
 
@@ -48,7 +45,6 @@ export class EventResolver {
         @Args('input') input: ShopEventsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Events> {
-        console.log('Query: getMyEvents');
         return await this.eventService.getMyEvents(memberId, input);
     }
 
@@ -56,7 +52,6 @@ export class EventResolver {
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
     public async updateEvent(@Args('input') input: EventUpdate, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
-        console.log('Mutation: updateEvent');
         return await this.eventService.updateEvent(memberId, input);
     }
 
@@ -64,7 +59,6 @@ export class EventResolver {
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
     public async finishEvent(@Args('eventId') eventId: string, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
-        console.log('Mutation: finishEvent');
         return await this.eventService.finishEvent(memberId, shapeIntoMongoObjectId(eventId));
     }
 
@@ -72,7 +66,6 @@ export class EventResolver {
     @UseGuards(RolesGuard)
     @Mutation(() => Event)
     public async removeEvent(@Args('eventId') eventId: string, @AuthMember('_id') memberId: ObjectId): Promise<Event> {
-        console.log('Mutation: removeEvent');
         return await this.eventService.removeEvent(memberId, shapeIntoMongoObjectId(eventId));
     }
 
@@ -83,7 +76,6 @@ export class EventResolver {
         @Args('input') input: EventParticipantInput,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<EventParticipant> {
-        console.log('Mutation: registerEvent');
         return await this.eventService.registerEvent(memberId, input);
     }
 
@@ -94,7 +86,6 @@ export class EventResolver {
         @Args('eventId') eventId: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<EventParticipant> {
-        console.log('Mutation: cancelEventRegistration');
         return await this.eventService.cancelEventRegistration(memberId, shapeIntoMongoObjectId(eventId));
     }
 
@@ -105,7 +96,6 @@ export class EventResolver {
         @Args('input') input: EventParticipantsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<EventParticipants> {
-        console.log('Query: getMyRegistrations');
         return await this.eventService.getMyRegistrations(memberId, input);
     }
 
@@ -117,7 +107,6 @@ export class EventResolver {
         @Args('input') input: EventParticipantsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<EventParticipants> {
-        console.log('Query: getEventParticipants');
         return await this.eventService.getEventParticipants(memberId, shapeIntoMongoObjectId(eventId), input);
     }
 
@@ -128,7 +117,6 @@ export class EventResolver {
         @Args('input') input: EventParticipantUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<EventParticipant> {
-        console.log('Mutation: updateEventParticipant');
         return await this.eventService.updateEventParticipant(memberId, input);
     }
 
@@ -141,7 +129,6 @@ export class EventResolver {
         @Args('input') input: AllEventsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Events> {
-        console.log('Query: getAllEventsByAdmin');
         return await this.eventService.getAllEventsByAdmin(memberId, input);
     }
 
@@ -152,7 +139,6 @@ export class EventResolver {
         @Args('input') input: EventUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Event> {
-        console.log('Mutation: updateEventByAdmin');
         return await this.eventService.updateEventByAdmin(memberId, input);
     }
 
@@ -163,7 +149,6 @@ export class EventResolver {
         @Args('eventId') eventId: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Event> {
-        console.log('Mutation: removeEventByAdmin');
         return await this.eventService.removeEventByAdmin(memberId, shapeIntoMongoObjectId(eventId));
     }
 }

@@ -30,7 +30,6 @@ export class BoardArticleResolver {
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
         assertCommunityAvailable();
-        console.log('Mutation: createBoardArticle');
         return await this.boardArticleService.createBoardArticle(memberId, input);
     }
 
@@ -41,7 +40,6 @@ export class BoardArticleResolver {
         @AuthMember() member: Pick<Member, '_id' | 'memberType'> | null,
     ): Promise<BoardArticle> {
         assertCommunityAvailable(member?.memberType);
-        console.log('Query: getBoardArticle');
         const articleId = shapeIntoMongoObjectId(input);
         return await this.boardArticleService.getBoardArticle(member?._id ?? null, articleId);
     }
@@ -53,7 +51,6 @@ export class BoardArticleResolver {
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
         assertCommunityAvailable();
-        console.log('Mutation: updateBoardArticle');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.boardArticleService.updateBoardArticle(memberId, input);
     }
@@ -65,7 +62,6 @@ export class BoardArticleResolver {
         @AuthMember() member: Pick<Member, '_id' | 'memberType'> | null,
     ): Promise<BoardArticles> {
         assertCommunityAvailable(member?.memberType);
-        console.log('Query: getBoardArticles');
         return await this.boardArticleService.getBoardArticles(member?._id ?? null, input);
     }
 
@@ -76,7 +72,6 @@ export class BoardArticleResolver {
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
         assertCommunityAvailable();
-        console.log('Mutation: likeTargetBoardArticle');
         const likeRefId = shapeIntoMongoObjectId(input);
         return await this.boardArticleService.likeTargetBoardArticle(memberId, likeRefId);
     }
@@ -90,7 +85,6 @@ export class BoardArticleResolver {
         @Args('input') input: AllBoardArticlesInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticles> {
-        console.log('Query: getAllBoardArticlesByAdmin');
         return await this.boardArticleService.getAllBoardArticlesByAdmin(input);
     }
 
@@ -101,7 +95,6 @@ export class BoardArticleResolver {
         @Args('input') input: BoardArticleUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
-        console.log('Mutation: updateBoardArticleByAdmin');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.boardArticleService.updateBoardArticleByAdmin(input);
     }
@@ -113,7 +106,6 @@ export class BoardArticleResolver {
         @Args('articleId') input: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<BoardArticle> {
-        console.log('Mutation: removeBoardArticleByAdmin');
         const articleId = shapeIntoMongoObjectId(input);
 
         return await this.boardArticleService.removeBoardArticleByAdmin(articleId);

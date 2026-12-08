@@ -71,7 +71,7 @@ Original order item IDs (all amounts preserved):
 3. Keep all five historical orders, seven item snapshots and any subsequently discovered legacy payment evidence in their original currency/amounts permanently. Any explicit USD metadata backfill is a separately reviewed operation; none ran. Recalculate neither historical shipping nor historical totals.
 4. Back up and run the same read-only audit against the intended deployment database before applying an approved plan. Do not assume development counts describe production. Review partial failures/rollback and verify references, single-shop ownership and native KRW coverage before exposing replacement listings.
 
-Use the read-only tool from the backend root under Node 20+: `node scripts/audit-currency.cjs /tmp/currency-audit.json [approved-prices.json]`. The optional file is a JSON map of product ID to approved integer KRW amount. It generates proposedRepricing entries only; there are no update/insert/delete/index calls. Keep output files outside version control. The tool fails on unknown IDs, already-KRW products and invalid amounts.
+The read-only tool is preserved in Git checkpoint 19f405d. To repeat this historical audit, restore it from that checkpoint and run it from the backend root: `node scripts/audit-currency.cjs /tmp/currency-audit.json [approved-prices.json]`. The optional file is a JSON map of product ID to approved integer KRW amount. It generates proposedRepricing entries only; there are no update/insert/delete/index calls. Keep output files outside version control. The tool fails on unknown IDs, already-KRW products and invalid amounts.
 
 ## KakaoPay status
 

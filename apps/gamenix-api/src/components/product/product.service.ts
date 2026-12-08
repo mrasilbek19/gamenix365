@@ -155,7 +155,6 @@ export class ProductService {
         };
 
         this.shapeMatchQuery(match, input);
-        console.log('match:', match);
 
         const result = await this.productModel
             .aggregate([

@@ -16,7 +16,6 @@ export class FollowResolver {
     @UseGuards(AuthGuard)
     @Mutation((returns) => Follower)
     public async subscribe(@Args('input') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Follower> {
-        console.log('Mutation: subscribe');
         const followingId = shapeIntoMongoObjectId(input);
         return await this.followService.subscribe(memberId, followingId);
     }
@@ -24,7 +23,6 @@ export class FollowResolver {
     @UseGuards(AuthGuard)
     @Mutation((returns) => Follower)
     public async unsubscribe(@Args('input') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Follower> {
-        console.log('Mutation: unsubscribe');
         const followingId = shapeIntoMongoObjectId(input);
         return await this.followService.unsubscribe(memberId, followingId);
     }
@@ -35,7 +33,6 @@ export class FollowResolver {
         @Args('input') input: FollowInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Followings> {
-        console.log('Query: getMemberFollowings');
         const { followerId } = input.search;
         input.search.followerId = shapeIntoMongoObjectId(followerId);
         return await this.followService.getMemberFollowings(memberId, input);
@@ -47,7 +44,6 @@ export class FollowResolver {
         @Args('input') input: FollowInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Followers> {
-        console.log('Query: getMemberFollowers');
         const { followingId } = input.search;
         input.search.followingId = shapeIntoMongoObjectId(followingId);
         return await this.followService.getMemberFollowers(memberId, input);

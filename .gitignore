@@ -40,6 +40,7 @@ lerna-debug.log*
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # temp directory
 .temp
@@ -56,3 +57,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 #Images
 uploads
+
+# Build caches and editor artifacts
+*.tsbuildinfo
+*.bak
+*.swp
+*~

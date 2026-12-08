@@ -22,7 +22,6 @@ export class ReviewResolver {
         @Args('input') input: ReviewInput,
         @AuthMember('_id') memberId: Types.ObjectId,
     ): Promise<Review> {
-        console.log('Mutation: createNewReview');
         return await this.reviewService.createNewReview(memberId, input);
     }
 
@@ -32,14 +31,12 @@ export class ReviewResolver {
         @Args('input') input: ReviewUpdate,
         @AuthMember('_id') memberId: Types.ObjectId,
     ): Promise<Review> {
-        console.log('Mutation: updateReview');
         return await this.reviewService.updateReview(memberId, input);
     }
 
     @UseGuards(WithoutGuard)
     @Query((returns) => Reviews)
     public async getReviews(@Args('input') input: ReviewsInquiry): Promise<Reviews> {
-        console.log('Query: getReviews');
         return await this.reviewService.getReviews(input);
     }
 
@@ -52,7 +49,6 @@ export class ReviewResolver {
         @Args('input') input: AdminReviewUpdate,
         @AuthMember('_id') memberId: Types.ObjectId,
     ): Promise<Review> {
-        console.log('Mutation: updateReviewByAdmin');
         return await this.reviewService.updateReviewByAdmin(memberId, input);
     }
 
@@ -63,7 +59,6 @@ export class ReviewResolver {
         @Args('reviewId') input: string,
         @AuthMember('_id') memberId: Types.ObjectId,
     ): Promise<Review> {
-        console.log('Mutation: removeReviewByAdmin');
         return await this.reviewService.removeReviewByAdmin(memberId, input);
     }
 }

@@ -25,7 +25,6 @@ export class NotificationResolver {
         @AuthMember('_id') memberId: Types.ObjectId,
         @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
     ): Promise<Notifications> {
-        console.log('Query: getNotifications');
         return await this.notificationService.getNotifications(memberId, input, excludeCommunity);
     }
 
@@ -35,7 +34,6 @@ export class NotificationResolver {
         @AuthMember('_id') memberId: Types.ObjectId,
         @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
     ): Promise<number> {
-        console.log('Query: getUnreadNotificationsCount');
         return await this.notificationService.getUnreadNotificationsCount(memberId, excludeCommunity);
     }
 
@@ -45,7 +43,6 @@ export class NotificationResolver {
         @Args('input') input: NotificationUpdate,
         @AuthMember('_id') memberId: Types.ObjectId,
     ): Promise<Notification> {
-        console.log('Mutation: updateNotification');
         return await this.notificationService.updateNotification(memberId, input);
     }
 
@@ -55,7 +52,6 @@ export class NotificationResolver {
         @AuthMember('_id') memberId: Types.ObjectId,
         @Args('excludeCommunity', { type: () => Boolean, nullable: true }) excludeCommunity?: boolean,
     ): Promise<number> {
-        console.log('Mutation: markAllNotificationsRead');
         return await this.notificationService.markAllNotificationsRead(memberId, excludeCommunity);
     }
 }

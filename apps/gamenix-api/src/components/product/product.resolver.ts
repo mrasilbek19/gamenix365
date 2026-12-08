@@ -35,7 +35,6 @@ export class ProductResolver {
         @Args('input') input: ProductInput,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Product> {
-        console.log('Mutation: createProduct');
         input.memberId = memberId;
         return await this.productService.createProduct(input);
     }
@@ -43,7 +42,6 @@ export class ProductResolver {
     @UseGuards(WithoutGuard)
     @Query((returns) => Product)
     public async getProduct(@Args('productId') input: string, @AuthMember('_id') memberId: ObjectId): Promise<Product> {
-        console.log('Query: getProduct');
         const productId = shapeIntoMongoObjectId(input);
 
         return await this.productService.getProduct(memberId, productId);
@@ -56,7 +54,6 @@ export class ProductResolver {
         @Args('input') input: ProductUpdate,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Product> {
-        console.log('Mutation: updateProduct');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.productService.updateProduct(memberId, input);
     }
@@ -67,7 +64,6 @@ export class ProductResolver {
         @Args('input') input: ProductsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Products> {
-        console.log('Query: getProducts');
         return await this.productService.getProducts(memberId, input);
     }
 
@@ -77,7 +73,6 @@ export class ProductResolver {
         @Args('input') input: OrdinaryInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Products> {
-        console.log('Query: getFavorites');
         return await this.productService.getFavorites(memberId, input);
     }
 
@@ -87,7 +82,6 @@ export class ProductResolver {
         @Args('input') input: OrdinaryInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Products> {
-        console.log('Query: getVisited');
         return await this.productService.getVisited(memberId, input);
     }
 
@@ -98,7 +92,6 @@ export class ProductResolver {
         @Args('input') input: ShopProductsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Products> {
-        console.log('Query: getShopProducts');
         return await this.productService.getShopProducts(memberId, input);
     }
 
@@ -108,7 +101,6 @@ export class ProductResolver {
         @Args('productId') input: string,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Product> {
-        console.log('Mutation: likeTargetProduct');
         const likeRefId = shapeIntoMongoObjectId(input);
         return await this.productService.likeTargetProduct(memberId, likeRefId);
     }
@@ -122,7 +114,6 @@ export class ProductResolver {
         @Args('input') input: AllProductsInquiry,
         @AuthMember('_id') memberId: ObjectId,
     ): Promise<Products> {
-        console.log('Query: getAllProductsByAdmin');
         return await this.productService.getAllProductsByAdmin(input);
     }
 
@@ -130,7 +121,6 @@ export class ProductResolver {
     @UseGuards(RolesGuard)
     @Mutation((returns) => Product)
     public async updateProductByAdmin(@Args('input') input: ProductUpdate): Promise<Product> {
-        console.log('Mutation: updateProductByAdmin');
         input._id = shapeIntoMongoObjectId(input._id);
         return await this.productService.updateProductByAdmin(input);
     }
@@ -139,7 +129,6 @@ export class ProductResolver {
     @UseGuards(RolesGuard)
     @Mutation((returns) => Product)
     public async removeProductByAdmin(@Args('productId') input: string): Promise<Product> {
-        console.log('Mutation: removeProductByAdmin');
         const productId = shapeIntoMongoObjectId(input);
         return await this.productService.removeProductByAdmin(productId);
     }
