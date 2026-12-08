@@ -12,7 +12,7 @@ The two local `modification` branches are prepared. Public release is blocked by
 | Generated files deleted locally | 11 | 406 |
 | Test specifications deleted | 20 | 0 |
 | Standalone test and regression scripts deleted | 1 | 8 |
-| Tracked source and asset size before → after, rounded | 1.92 → 1.50 MB | 80.84 → 80.72 MB |
+| Tracked source and asset size before → after, rounded | 1.92 → 1.50 MB | 80.84 → 80.68 MB |
 | Local directory size before → after, rounded | 796 → 356 MiB | 2.9 → 1.6 GiB |
 | Direct production dependencies before → after | 25 → 24 | 35 → 29 |
 | Direct development dependencies before → after | 23 → 17 | 16 → 9 |
