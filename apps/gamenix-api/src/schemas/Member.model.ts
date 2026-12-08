@@ -17,6 +17,8 @@ const MemberSchema = new Schema(
         },
 
         sessionVersion: { type: Number, default: 0 },
+        policiesAcceptedAt: { type: Date, select: false },
+        acceptedPolicyVersion: { type: String, select: false },
 
         memberAuthType: {
             type: String,

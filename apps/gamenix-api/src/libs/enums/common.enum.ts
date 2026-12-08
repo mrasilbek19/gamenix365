@@ -12,6 +12,12 @@ export enum Message {
 
     USED_MEMBER_NICK_OR_PHONE = 'Already used member nick or phone',
     USED_MEMBER_EMAIL = 'Already used member email',
+    USED_MEMBER_NICK = 'This username is already in use.',
+    USED_MEMBER_PHONE = 'This phone number is already in use.',
+    AUTH_POLICIES_REQUIRED = 'Accept the Terms of Service and Privacy Policy to create an account.',
+    AUTH_REGISTRATION_UNAVAILABLE = 'Registration is temporarily unavailable.',
+    AUTH_GOOGLE_LINKED = 'This Google account is already linked to an account.',
+    AUTH_GOOGLE_LINK_FIRST = 'Sign in with your password, then connect Google in My Profile.',
     NO_MEMBER_NICK = 'No member with that member nick!',
     BLOCKED_USER = 'You have been blocked!',
     WRONG_PASSWORD = 'Wrong password, try again!',

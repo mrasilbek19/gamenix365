@@ -1,5 +1,11 @@
 # Google authentication — 2026-10-21
 
+## Current integration — 2026-12-08
+
+The production flow uses the GIS popup and the existing NestJS verifier. New Google accounts are USER accounts and require the published policy acceptance. Returning users sign in by Google subject. Active password accounts can explicitly connect an unused Google identity from My Profile with current-password verification. The API keeps the subject private and preserves the existing role, status, session, and profile data. See [environment setup](../ENVIRONMENT_SETUP.md#google-oauth) for the current Console and hosting configuration.
+
+The earlier notes below describe the original integration.
+
 ## Implementation
 
 Adapted Petora's Google Identity Services interaction and OAuth2Client verification inside the existing Gamenix AuthService, MemberService and MemberResolver. No Passport module, OAuth worker or account-linking system. Frontend uses Google's official https://accounts.google.com/gsi/client script directly, rather than adding another React/UI library. loginAndSignupWithGoogle(input: GoogleLoginInput!) accepts only idToken. The server uses google-auth-library to verify Google signatures/audience/issuer/token times and requires nonexpired claims, a stable nonempty sub and verified valid email before accessing accounts.

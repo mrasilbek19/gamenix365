@@ -1,5 +1,16 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
-import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Length, Matches, Min, ValidateIf } from 'class-validator';
+import {
+    IsBoolean,
+    IsEmail,
+    IsIn,
+    IsNotEmpty,
+    IsOptional,
+    IsString,
+    Length,
+    Matches,
+    Min,
+    ValidateIf,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
 import { MemberAuthType, MemberStatus, MemberType } from '../../enums/member.enum';
 import { availableAgentSorts, availableMemberSorts } from '../../config';
@@ -35,6 +46,11 @@ export class MemberInput {
     memberEmail?: string;
 
     @IsOptional()
+    @IsBoolean()
+    @Field(() => Boolean, { nullable: true })
+    acceptPolicies?: boolean;
+
+    @IsOptional()
     @IsString()
     @Field(() => String, { nullable: true })
     memberAddress?: string;
@@ -54,6 +70,24 @@ export class GoogleLoginInput {
     @Length(20, 8192)
     @Field(() => String)
     idToken: string;
+
+    @IsOptional()
+    @IsBoolean()
+    @Field(() => Boolean, { nullable: true })
+    acceptPolicies?: boolean;
+}
+
+@InputType()
+export class LinkGoogleInput {
+    @IsString()
+    @Length(20, 8192)
+    @Field(() => String)
+    idToken: string;
+
+    @IsString()
+    @Length(5, 12)
+    @Field(() => String)
+    memberPassword: string;
 }
 
 @InputType()

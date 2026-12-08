@@ -3,14 +3,17 @@ import {
     ConflictException,
     Injectable,
     InternalServerErrorException,
+    OnModuleInit,
     Optional,
+    ServiceUnavailableException,
     UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
-import { Member, Members } from '../../libs/dto/member/member';
+import { AuthenticationOptions, Member, Members } from '../../libs/dto/member/member';
 import {
     AgentsInquiry,
+    LinkGoogleInput,
     LoginInput,
     MemberInput,
     MembersInquiry,
@@ -46,7 +49,7 @@ const resetMember = {
 };
 
 @Injectable()
-export class MemberService {
+export class MemberService implements OnModuleInit {
     constructor(
         @InjectModel('Member') private readonly memberModel: Model<Member>,
         @InjectModel('Follow') private readonly followModel: Model<Follower | Following>,
@@ -57,6 +60,10 @@ export class MemberService {
         private readonly mailService: MailService,
         @Optional() private readonly notificationService?: NotificationService,
     ) {}
+
+    public async onModuleInit(): Promise<void> {
+        await this.memberModel.init();
+    }
 
     public async assertActiveShop(memberId: ObjectId): Promise<void> {
         const shop = await this.memberModel
@@ -70,7 +77,48 @@ export class MemberService {
         if (!shop) throw new BadRequestException('An active approved shop is required');
     }
 
+    public authenticationOptions(): AuthenticationOptions {
+        const termsUrl = this.policyUrl(process.env.AUTH_TERMS_URL);
+        const privacyUrl = this.policyUrl(process.env.AUTH_PRIVACY_URL);
+        const policiesReady = termsUrl && privacyUrl && process.env.AUTH_POLICY_VERSION?.trim();
+        return {
+            googleEnabled: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+            passwordRecoveryEnabled: this.mailService.canSendMail(),
+            termsUrl: policiesReady ? termsUrl : undefined,
+            privacyUrl: policiesReady ? privacyUrl : undefined,
+        };
+    }
+
+    private policyUrl(value?: string): string | undefined {
+        if (!value) return;
+        try {
+            const url = new URL(value);
+            if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+        } catch {}
+    }
+
+    private requirePolicyAcceptance(accepted?: boolean) {
+        if (!this.authenticationOptions().termsUrl) {
+            throw new ServiceUnavailableException(Message.AUTH_REGISTRATION_UNAVAILABLE);
+        }
+        if (accepted !== true) throw new BadRequestException(Message.AUTH_POLICIES_REQUIRED);
+        return { policiesAcceptedAt: new Date(), acceptedPolicyVersion: process.env.AUTH_POLICY_VERSION.trim() };
+    }
+
     public async signup(input: MemberInput): Promise<Member> {
+        const { acceptPolicies, ...member } = input;
+        const acceptance = this.requirePolicyAcceptance(acceptPolicies);
+        input = member;
+        input.memberNick = input.memberNick.trim();
+        input.memberPhone = input.memberPhone.trim();
+        if (
+            input.memberNick.length < 3 ||
+            !/^\+?\d[\d ()-]{5,23}$/.test(input.memberPhone) ||
+            !input.memberPassword.trim()
+        )
+            throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
+        input.memberPhone = input.memberPhone.replace(/[ ()-]/g, '');
+        if (input.memberPhone.replace('+', '').length < 6) throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         this.prepareMemberEmail(input);
         // Password signup cannot claim a verified Google identity.
         input.memberAuthType = MemberAuthType.PHONE;
@@ -79,24 +127,31 @@ export class MemberService {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
         this.prepareShopName(input);
-        if (input.shopName !== undefined && memberType !== MemberType.SHOP) {
+        if (
+            (memberType === MemberType.SHOP && !input.shopName) ||
+            (memberType !== MemberType.SHOP && input.shopName !== undefined)
+        ) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
         if (memberType === MemberType.SHOP) (input as T).memberStatus = MemberStatus.PENDING;
         input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         try {
-            return await this.memberModel.create(input);
+            return await this.memberModel.create({ ...input, ...acceptance });
         } catch (err) {
-            if (err.code === 11000 && (err.keyPattern?.memberEmail || err.keyValue?.memberEmail)) {
-                throw new BadRequestException(Message.USED_MEMBER_EMAIL);
-            }
-            throw new BadRequestException(Message.USED_MEMBER_NICK_OR_PHONE);
+            if (err.code !== 11000) throw err;
+            if (err.keyPattern?.memberEmail) throw new ConflictException(Message.USED_MEMBER_EMAIL);
+            if (err.keyPattern?.memberNick) throw new ConflictException(Message.USED_MEMBER_NICK);
+            if (err.keyPattern?.memberPhone) throw new ConflictException(Message.USED_MEMBER_PHONE);
+            throw new ConflictException(Message.USED_MEMBER_NICK_OR_PHONE);
         }
     }
 
     public async login(input: LoginInput): Promise<Member> {
         const { memberNick, memberPassword } = input;
-        const response: Member = await this.memberModel.findOne({ memberNick, deletedAt: null }).select('+memberPassword').exec();
+        const response: Member = await this.memberModel
+            .findOne({ memberNick, deletedAt: null })
+            .select('+memberPassword')
+            .exec();
 
         if (!response || response.memberStatus === MemberStatus.DELETE) {
             throw new InternalServerErrorException(Message.NO_MEMBER_NICK);
@@ -109,55 +164,101 @@ export class MemberService {
         const isMatch = await this.authService.comparePassword(memberPassword, response.memberPassword);
         if (!isMatch) throw new InternalServerErrorException(Message.WRONG_PASSWORD);
 
-
         return response;
     }
 
-    public async loginAndSignupWithGoogle(idToken: string): Promise<Member> {
+    public async loginAndSignupWithGoogle(idToken: string, acceptPolicies?: boolean): Promise<Member> {
         const payload = await this.authService.verifyGoogleToken(idToken);
-        const memberEmail = payload.email.trim().toLowerCase();
-        // Email is mutable. Only Google's verified, stable sub binds a returning identity.
-        let response = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
-        if (!response) {
-            if (await this.memberModel.exists({ memberEmail })) {
-                throw new ConflictException(
-                    'An account already uses this email. Sign in with your existing method; account linking is not enabled.',
-                );
+        let member = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
+        if (!member) {
+            const email = payload.email.trim().toLowerCase();
+            if (await this.memberModel.exists({ memberEmail: email })) {
+                throw new ConflictException(Message.AUTH_GOOGLE_LINK_FIRST);
             }
+            const acceptance = this.requirePolicyAcceptance(acceptPolicies);
+            let picture = '';
             try {
-                response = await this.memberModel.create({
-                    googleSubject: payload.sub,
-                    memberAuthType: MemberAuthType.GOOGLE,
-                    memberType: MemberType.USER,
-                    memberStatus: MemberStatus.ACTIVE,
-                    memberNick: `g${randomBytes(5).toString('hex')}`,
-                    memberEmail,
-                    memberEmailVerified: true,
-                    memberFullName: payload.name?.trim().slice(0, 100),
-                    // Google supplies no phone or password. Leave both absent.
-                });
-            } catch (err) {
-                if (err.code !== 11000)
-                    throw new InternalServerErrorException('Google sign-in could not be completed. Please try again.');
-                // A concurrent request for the same subject can reuse its one existing account.
-                response = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
-                if (!response)
-                    throw new ConflictException(
-                        'An account already uses this email or username. Sign in with your existing method.',
-                    );
+                const url = new URL(payload.picture ?? '');
+                if (
+                    url.protocol === 'https:' &&
+                    url.hostname.endsWith('.googleusercontent.com') &&
+                    !url.username &&
+                    !url.password
+                )
+                    picture = url.href;
+            } catch {}
+            for (let attempt = 0; attempt < 3 && !member; attempt++) {
+                try {
+                    member = await this.memberModel.create({
+                        ...acceptance,
+                        googleSubject: payload.sub,
+                        memberAuthType: MemberAuthType.GOOGLE,
+                        memberType: MemberType.USER,
+                        memberStatus: MemberStatus.ACTIVE,
+                        memberNick: `g${randomBytes(5).toString('hex')}`,
+                        memberEmail: email,
+                        memberEmailVerified: true,
+                        memberFullName: payload.name?.trim().slice(0, 100),
+                        memberImage: picture,
+                    });
+                } catch (err) {
+                    if (err.code !== 11000) throw err;
+                    member = await this.memberModel.findOne({ googleSubject: payload.sub }).exec();
+                    if (!member && err.keyPattern?.memberEmail) {
+                        throw new ConflictException(Message.AUTH_GOOGLE_LINK_FIRST);
+                    }
+                    if (!member && !err.keyPattern?.memberNick) throw err;
+                }
             }
         }
-        if (
-            response.memberType !== MemberType.USER ||
-            response.memberStatus !== MemberStatus.ACTIVE ||
-            response.deletedAt
-        ) {
+        if (!member) throw new InternalServerErrorException('Google sign-in could not be completed. Please try again.');
+        if (member.memberStatus !== MemberStatus.ACTIVE || member.deletedAt) {
             throw new UnauthorizedException('This account cannot use Google sign-in.');
         }
-        return response;
+        return member;
+    }
+
+    public async linkGoogle(
+        session: { _id: ObjectId; sessionVersion?: number },
+        input: LinkGoogleInput,
+    ): Promise<boolean> {
+        const search = {
+            _id: session._id,
+            memberStatus: MemberStatus.ACTIVE,
+            deletedAt: null,
+            sessionVersion: session.sessionVersion || { $in: [0, null] },
+        };
+        const member = await this.memberModel.findOne(search).select('+memberPassword +googleSubject').lean().exec();
+        if (
+            !member?.memberPassword ||
+            !(await this.authService.comparePassword(input.memberPassword, member.memberPassword))
+        ) {
+            throw new BadRequestException(Message.WRONG_PASSWORD);
+        }
+        const { sub } = await this.authService.verifyGoogleToken(input.idToken);
+        if (member.googleSubject === sub) return true;
+        try {
+            const result = await this.memberModel
+                .updateOne(
+                    { ...search, memberPassword: member.memberPassword, googleSubject: { $exists: false } },
+                    { $set: { googleSubject: sub } },
+                    { overwriteImmutable: true, runValidators: true },
+                )
+                .exec();
+            if (result.modifiedCount === 1) return true;
+            if (await this.memberModel.exists({ ...search, googleSubject: sub })) return true;
+        } catch (err) {
+            if (err.code !== 11000) throw err;
+        }
+        throw new ConflictException(Message.AUTH_GOOGLE_LINKED);
+    }
+
+    public async hasLinkedGoogle(memberId: ObjectId): Promise<boolean> {
+        return Boolean(await this.memberModel.exists({ _id: memberId, googleSubject: { $type: 'string' } }));
     }
 
     public async requestPasswordReset(input: PasswordResetRequestInput): Promise<boolean> {
+        if (!this.mailService.canSendMail()) throw new ServiceUnavailableException('Password recovery is unavailable.');
         const memberNick = input.memberNick;
         const memberEmail = input.memberEmail.trim().toLowerCase();
 
@@ -168,6 +269,12 @@ export class MemberService {
 
         if (!member?.memberPassword) return true;
         if ((member.memberEmail ?? '').trim().toLowerCase() !== memberEmail) return true;
+
+        const recent = await this.passwordResetModel.exists({
+            memberId: member._id,
+            createdAt: { $gt: new Date(Date.now() - 60_000) },
+        });
+        if (recent) return true;
 
         await this.passwordResetModel.deleteMany({ memberId: member._id, consumedAt: null }).exec();
 
@@ -288,7 +395,19 @@ export class MemberService {
         return createHash('sha256').update(resetToken).digest('hex');
     }
 
-    public async updateMember(memberId: ObjectId, input: MemberUpdate, sessionVersion = 0): Promise<Member> {
+    public async updateMember(
+        memberId: ObjectId,
+        input: MemberUpdate,
+        sessionVersion = 0,
+        memberStatus = MemberStatus.ACTIVE,
+    ): Promise<Member> {
+        if (
+            memberStatus === MemberStatus.PENDING &&
+            (!/^uploads\/member\/[a-f\d-]{36}\.(?:png|jpg|jpeg)$/i.test(input.memberImage ?? '') ||
+                Object.entries(input).some(([key, value]) => key !== 'memberImage' && value !== undefined))
+        ) {
+            throw new UnauthorizedException(Message.NOT_ALLOWED_REQUEST);
+        }
         if (input.memberType !== undefined || input.memberStatus !== undefined) {
             throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         }
@@ -296,7 +415,8 @@ export class MemberService {
         this.prepareShopName(input);
         const search: T = {
             _id: memberId,
-            memberStatus: MemberStatus.ACTIVE,
+            memberStatus,
+            ...(memberStatus === MemberStatus.PENDING && { memberType: MemberType.SHOP }),
             deletedAt: null,
             sessionVersion: sessionVersion || { $in: [0, null] },
         };
@@ -501,8 +621,12 @@ export class MemberService {
             input.memberPassword = await this.authService.hashPassword(input.memberPassword);
         }
         const update: T = { ...input };
-        if (input.memberPassword !== undefined || input.memberType !== undefined ||
-            input.memberStatus === MemberStatus.BLOCK || input.memberStatus === MemberStatus.DELETE) {
+        if (
+            input.memberPassword !== undefined ||
+            input.memberType !== undefined ||
+            input.memberStatus === MemberStatus.BLOCK ||
+            input.memberStatus === MemberStatus.DELETE
+        ) {
             update.$inc = { sessionVersion: 1 };
         }
         if (input.memberType !== undefined && input.memberType !== MemberType.SHOP) {

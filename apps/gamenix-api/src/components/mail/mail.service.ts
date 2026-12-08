@@ -8,21 +8,24 @@ export class MailService {
     private readonly logger = new Logger(MailService.name);
     private transporter: nodemailer.Transporter | null = null;
 
+    public canSendMail(): boolean {
+        const port = Number(process.env.SMTP_PORT ?? 587);
+        return Boolean(
+            process.env.SMTP_HOST?.trim() &&
+            process.env.SMTP_USER?.trim() &&
+            process.env.SMTP_PASS &&
+            process.env.MAIL_FROM?.trim() &&
+            Number.isInteger(port) &&
+            port > 0 &&
+            port <= 65535,
+        );
+    }
+
     private getTransporter(): nodemailer.Transporter {
         if (!this.transporter) {
+            if (!this.canSendMail()) throw new Error('SMTP is not configured.');
             const host = process.env.SMTP_HOST?.trim();
             const port = Number(process.env.SMTP_PORT ?? 587);
-            if (
-                !host ||
-                !process.env.SMTP_USER ||
-                !process.env.SMTP_PASS ||
-                !process.env.MAIL_FROM ||
-                !Number.isInteger(port) ||
-                port < 1 ||
-                port > 65535
-            ) {
-                throw new Error('SMTP is not configured.');
-            }
             this.transporter = nodemailer.createTransport({
                 host,
                 port,

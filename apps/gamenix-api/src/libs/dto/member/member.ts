@@ -5,6 +5,21 @@ import { MeLiked } from '../like/like';
 import { MeFollowed } from '../follow/follow';
 
 @ObjectType()
+export class AuthenticationOptions {
+    @Field(() => Boolean)
+    googleEnabled: boolean;
+
+    @Field(() => Boolean)
+    passwordRecoveryEnabled: boolean;
+
+    @Field(() => String, { nullable: true })
+    termsUrl?: string;
+
+    @Field(() => String, { nullable: true })
+    privacyUrl?: string;
+}
+
+@ObjectType()
 export class Member {
     sessionVersion?: number;
 

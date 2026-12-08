@@ -68,13 +68,23 @@ Local development can use browser return and **Check payment status** with the s
 
 [PortOne test payment lookup](https://developers.portone.io/opi/ko/console/guide/payments?v=v2) · [PortOne channel setup](https://developers.portone.io/opi/ko/console/guide/channel-manage?v=v2) · [PortOne V2 webhooks](https://developers.portone.io/opi/ko/integration/webhook/readme-v2?v=v2)
 
+## Registration policies
+
+Publish the storefront's approved Terms of Service and Privacy Policy on HTTPS URLs and configure `AUTH_TERMS_URL`, `AUTH_PRIVACY_URL`, and `AUTH_POLICY_VERSION` on the API. Increase the version when publishing updated policies. The API exposes the document URLs to the signup form and stores the policy version and acceptance timestamp when creating a password or Google account. New registration stays unavailable until all three settings are present. Existing users can still sign in.
+
 ## Google OAuth
 
-In Google Cloud Console, use **Google Auth Platform → Branding** to set the app name, support email, and authorized domain. Set the **Audience** and add the staging test Google accounts if the app is in testing. Under **Clients → Create client**, choose **Web application**. Add each exact storefront origin to **Authorized JavaScript origins**, including its scheme and any local port. Set the same Web client ID as backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, then rebuild the storefront and restart the API. The existing Google Identity Services button exchanges an ID token and needs only the client ID. Verify a real staging sign-in. [Google client ID setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+1. In **Google Cloud Console → Google Auth Platform → Branding**, set the app name to Gamenix365, choose the support and contact emails, and add the verified storefront domain. Set the homepage and published terms and privacy URLs.
+2. Under **Audience**, choose External for public customers. While the app is in Testing, add the Google accounts that will exercise staging signup, sign-in, and account linking. Complete Google's publication and verification steps when the console requires them.
+3. Under **Clients → Create client**, select **Web application**. In **Authorized JavaScript origins**, add `http://localhost` and `http://localhost:3000` for local development, the exact HTTPS staging origin if used, and the production HTTPS storefront origin on the Hostinger VPS. If the bare domain and `www` both serve the storefront, add both or redirect one to the canonical origin. Use the page's origin, including the scheme and any local port. The GIS popup returns to a JavaScript callback, so leave **Authorized redirect URIs** empty.
+4. Set the Web client ID as both backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. Restart the API and rebuild the Next.js app. This flow does not require `GOOGLE_CLIENT_SECRET`. Keep the existing `BROWSER_ORIGINS` allowlist and credentialed HTTPS setup. If the VPS applies a CSP or a restrictive COOP header, use Google's documented GIS directives and popup policy.
+5. On staging, verify first-time Google signup with the policy consent step, returning sign-in, and connecting Google from **My Profile** with a password before signing in with the linked Google account. Use separate Google accounts for signup and linking.
+
+Existing accounts link from a signed-in profile with the current password and an explicit confirmation. Google identities are looked up by subject. Matching email alone cannot link accounts. The account's email, role, status, and purchase history stay attached to its existing member ID. [Google Web client setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) · [Google ID-token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
 ## SMTP
 
-Verify a sender mailbox or domain in the SMTP provider console and create an SMTP credential for that sender. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` privately on the API. Port 587 uses mandatory STARTTLS. Port 465 uses implicit TLS. Test password reset and a staging order invoice with a mailbox you control. [Nodemailer SMTP settings](https://nodemailer.com/smtp)
+Verify a sender mailbox or domain in the SMTP provider console. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` privately on the API. Port 587 uses mandatory STARTTLS. Port 465 uses implicit TLS. The sign-in page shows password recovery only when the API has SMTP settings. Use a mailbox you control to verify delivery on staging. The reset uses a six-digit code followed by a single-use reset token. Resetting the password revokes previous sessions. [Nodemailer SMTP settings](https://nodemailer.com/smtp)
 
 ## Archived acceptance tests
 

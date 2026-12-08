@@ -5,6 +5,7 @@ import { BadRequestException, ForbiddenException, SetMetadata, UseGuards } from 
 import {
     AgentsInquiry,
     GoogleLoginInput,
+    LinkGoogleInput,
     LoginInput,
     MemberInput,
     MembersInquiry,
@@ -12,11 +13,11 @@ import {
     PasswordResetRequestInput,
     PasswordResetVerifyInput,
 } from '../../libs/dto/member/member.input';
-import { Member, Members } from '../../libs/dto/member/member';
+import { AuthenticationOptions, Member, Members } from '../../libs/dto/member/member';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { AuthMember } from '../auth/decorators/authMember.decorator';
 import { ObjectId } from 'mongoose';
-import { MemberType } from '../../libs/enums/member.enum';
+import { MemberStatus, MemberType } from '../../libs/enums/member.enum';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { MemberUpdate } from '../../libs/dto/member/member.update';
@@ -72,13 +73,38 @@ export class MemberResolver {
         return member.memberPhone ?? '';
     }
 
+    @Query(() => AuthenticationOptions)
+    public authenticationOptions(): AuthenticationOptions {
+        return this.memberService.authenticationOptions();
+    }
+
+    @UseGuards(AuthGuard)
+    @Query(() => Boolean)
+    public googleConnected(@AuthMember('_id') memberId: ObjectId): Promise<boolean> {
+        return this.memberService.hasLinkedGoogle(memberId);
+    }
+
+    @UseGuards(AuthGuard)
+    @Mutation(() => Boolean)
+    public linkGoogleAccount(
+        @Args('input') input: LinkGoogleInput,
+        @AuthMember() member: SessionMember,
+        @Context() context: AuthContext,
+    ): Promise<boolean> {
+        this.checkAuthOrigin(context);
+        return this.memberService.linkGoogle(member, input);
+    }
+
     @Mutation(() => Member)
     public async loginAndSignupWithGoogle(
         @Args('input') input: GoogleLoginInput,
         @Context() context: AuthContext,
     ): Promise<Member> {
         this.checkAuthOrigin(context);
-        return this.startSession(await this.memberService.loginAndSignupWithGoogle(input.idToken), context);
+        return this.startSession(
+            await this.memberService.loginAndSignupWithGoogle(input.idToken, input.acceptPolicies),
+            context,
+        );
     }
 
     @Mutation(() => Member)
@@ -158,6 +184,7 @@ export class MemberResolver {
 
     @UseGuards(AuthGuard)
     @Mutation(() => Member)
+    @SetMetadata('allowPendingShop', true)
     public async updateMember(
         @Args('input') input: MemberUpdate,
         @AuthMember() session: SessionMember,
@@ -169,7 +196,12 @@ export class MemberResolver {
         }
         delete input._id;
         const changedPassword = input.memberPassword !== undefined;
-        const member = await this.memberService.updateMember(session._id, input, session.sessionVersion);
+        const member = await this.memberService.updateMember(
+            session._id,
+            input,
+            session.sessionVersion,
+            session.memberStatus,
+        );
         if (changedPassword) return this.startSession(member, context, session.sessionExpiresAt);
         member.accessToken = await this.authService.createToken(
             member,
@@ -247,11 +279,16 @@ export class MemberResolver {
     }
 
     @UseGuards(AuthGuard)
+    @SetMetadata('allowPendingShop', true)
     @Mutation(() => [String])
     public async imagesUploader(
         @Args('files', { type: () => [GraphQLUpload] }) files: Promise<FileUpload>[],
         @Args('target') target: string,
+        @AuthMember() member: SessionMember,
     ): Promise<string[]> {
+        if (member.memberStatus === MemberStatus.PENDING && (target !== 'member' || files.length !== 1)) {
+            throw new ForbiddenException(Message.NOT_ALLOWED_REQUEST);
+        }
         if (!['member', 'article', 'property', 'product', 'event'].includes(target)) {
             throw new BadRequestException('Invalid upload target');
         }
