@@ -26,7 +26,7 @@ import { WithoutGuard } from '../auth/guards/without.guard';
 import { Message } from '../../libs/enums/common.enum';
 import { GraphQLUpload, FileUpload } from 'graphql-upload';
 import type { Request, Response } from 'express';
-import { browserOrigins } from '../../libs/browser-origins';
+import { canAuthenticateOrigin } from '../../libs/browser-origins';
 import { jwtSettings } from '../auth/auth.config';
 import { join } from 'node:path';
 import { randomUUID } from 'crypto';
@@ -138,12 +138,7 @@ export class MemberResolver {
 
     private checkAuthOrigin({ req, res }: AuthContext): void {
         const origin = req.headers.origin;
-        if (
-            (origin || process.env.GAMENIX_AUTH_TEST_MODE === 'true') &&
-            !browserOrigins({ includePublicHttp: false }).includes(origin ?? '')
-        ) {
-            throw new ForbiddenException(Message.AUTH_ORIGIN_NOT_ALLOWED);
-        }
+        if (origin && !canAuthenticateOrigin(origin)) throw new ForbiddenException(Message.AUTH_ORIGIN_NOT_ALLOWED);
         res.setHeader('Cache-Control', 'no-store');
     }
 

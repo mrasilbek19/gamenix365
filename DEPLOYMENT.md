@@ -2,32 +2,39 @@
 
 Use an Ubuntu 24.04 VPS, an SSH account with sudo, and two DNS names. Start with at least 2 vCPUs, 4 GB RAM, and enough disk for both builds, retained releases, and upload backups. Use Node.js 20.10.0, npm 10.8.2 for the backend, and Yarn Classic 1.22.22 for the storefront. Review the [deployment verification report](docs/DEPLOYMENT_REPORT.md) and resolve its release blockers before enabling public traffic.
 
-## Docker authentication on Ubuntu 24.04
+## Docker on Ubuntu 24.04
 
-Use the public HTTPS storefront and API names under the same site, such as `https://gamenix.example` and `https://api.gamenix.example`. The Docker Nginx template points to the published storefront port 4000 and API port 4001. Redirect HTTP to HTTPS and point each public hostname to its own upstream. Forward the browser's Origin and the API's Set-Cookie header. Keep published container ports behind the VPS firewall.
-
-In the backend's protected `.env`, set `BROWSER_ORIGINS` to the exact public storefront origin or comma-separated list of exact origins. Leave `LOCAL_DOCKER_ORIGIN` unset on the VPS. Keep the existing `MONGO_PROD` URI and persistent upload volume. Verify `SECRET_TOKEN` and `REFRESH_SECRET_TOKEN` are distinct and at least 32 characters, with access and refresh lifetimes of 900 and 86400 seconds. Keep valid deployed secrets to preserve sessions. Enable registration with the policy settings in the table below.
-
-Set the following browser-visible values in the storefront checkout's `.env.production.local` before building. Use the actual public API hostname.
+The published ports are 4000 for the storefront, 4001 for the API, and 4002 for batch. The existing Compose files pin Node.js 20.10.0 and preserve the API upload volume. Keep the database URI and existing JWT secrets in the backend's protected `.env`.
 
 ```dotenv
-REACT_APP_API_URL=https://api.gamenix.example
-REACT_APP_API_GRAPHQL_URL=https://api.gamenix.example/graphql
-REACT_APP_API_WS=wss://api.gamenix.example
+# Backend .env
+MONGO_PROD=<existing-production-mongodb-uri>
+SECRET_TOKEN=<existing-access-secret>
+REFRESH_SECRET_TOKEN=<existing-refresh-secret>
+BROWSER_ORIGINS=https://gamenix.example
 ```
 
-After checking out the reviewed revisions, recreate only the two affected containers. The scripts run the builds on Node.js 20.10.0 and keep the existing volumes.
+```dotenv
+# Frontend .env.production.local, read when Next.js builds
+REACT_APP_API_URL=https://api.gamenix.example
+```
+
+Use the actual public HTTPS hostnames under the same site. The storefront derives `/graphql` and the WSS address from the API URL. Existing `REACT_APP_API_GRAPHQL_URL` and `REACT_APP_API_WS` settings still override these defaults. Set signup policy settings as described in the registration row below. Token lifetimes default to 900 and 86400 seconds. Keep any existing Google, SMTP, and other feature settings that you use.
+
+For an existing HTTP storefront on port 4000, include its exact HTTP origin in `BROWSER_ORIGINS` to serve the catalog. Public browser authentication and authenticated WebSockets require HTTPS. For local Docker, put `http://localhost:4000` in `BROWSER_ORIGINS` and use `REACT_APP_API_URL=http://localhost:4001`. Migrate any existing `LOCAL_DOCKER_ORIGIN` value into the same list. Isolated LAN testing uses the regular test mode. [Private authentication testing](docs/AUTH_TESTING.md)
+
+Use the Docker Nginx template to route HTTPS to port 4000 for the storefront and 4001 for the API, including WebSocket upgrades. Keep batch and the upstream ports private. After you check out the reviewed revisions, run the existing Compose services directly. Recreating the containers reruns the install and build commands even when the Compose configuration is unchanged, and keeps the upload volume.
 
 ```bash
 cd /path/to/gamenix365
-bash deploy.sh gamenix-api
+docker compose up -d --force-recreate
 cd /path/to/gamenix365-next
-bash deploy.sh
+docker compose up -d --force-recreate
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-Check the public API response with the storefront origin and confirm that the API returns the same `Access-Control-Allow-Origin` with credentials enabled. Query `authenticationOptions { registrationEnabled }`. In the browser, confirm requests target the public `https://.../graphql` endpoint and successful login sets the API-host cookie with HttpOnly, Secure, SameSite=Lax and Path=/graphql. Reload to verify session refresh. If allowed-origin login still fails, use API logs for the request and confirm the selected MongoDB database and the expected username records privately. Check bcrypt verification using a known test account and omit passwords, tokens and MongoDB URIs from diagnostics.
+Check `docker compose logs --tail=60` and verify that the browser calls the intended HTTPS API. The login response should set a host-only, HttpOnly, Secure, SameSite=Lax refresh cookie scoped to `/graphql`. Reload to confirm it restores the session.
 
 ## Set up the VPS
 
@@ -56,12 +63,11 @@ If NVM is already installed, start with sourcing it. If PM2 already runs service
 
 Create a new release directory under /opt/gamenix/releases with sibling gamenix365 and gamenix365-next checkouts. Use the reviewed release commits on modification. For a Git remote with those commits, clone the two approved repositories with git clone --branch modification and check out their specific commits. You can also upload an archive from each local release commit with git archive and scp. Git archives exclude local environment files, node_modules, and ignored uploads.
 
-Set up a protected configuration file for each app once, then link it into each release. Substitute your release ID below.
+Set up each protected configuration file once, then link it into each release. Create storefront.env with the frontend settings shown above. Substitute your release ID below.
 
     release=/opt/gamenix/releases/RELEASE_ID
     umask 077
     cp -n "$release/gamenix365/.env.production.example" /var/lib/gamenix/config/api.env
-    cp -n "$release/gamenix365-next/.env.production.example" /var/lib/gamenix/config/storefront.env
     ln -s /var/lib/gamenix/config/api.env "$release/gamenix365/.env"
     ln -s /var/lib/gamenix/config/storefront.env "$release/gamenix365-next/.env.production.local"
 

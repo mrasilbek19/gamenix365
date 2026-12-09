@@ -5,7 +5,7 @@ import * as WebSocket from 'ws';
 import { AuthService, SessionMember } from '../components/auth/auth.service';
 import { Member } from '../libs/dto/member/member';
 import { IncomingMessage } from 'http';
-import { browserOrigins } from '../libs/browser-origins';
+import { canAuthenticateOrigin } from '../libs/browser-origins';
 import { isCommunityEnabled } from '../libs/community';
 import { Types } from 'mongoose';
 import { Notification } from '../libs/dto/notification/notification';
@@ -42,7 +42,7 @@ export class SocketGateway implements OnGatewayInit {
   }
 
   public handleConnection(client: WebSocket, request: IncomingMessage) {
-    if (!browserOrigins({ includePublicHttp: false }).includes(request.headers.origin ?? '')) {
+    if (!canAuthenticateOrigin(request.headers.origin ?? '')) {
       client.close(1008);
       return;
     }
