@@ -2,6 +2,14 @@
 
 Gamenix is a NestJS GraphQL monorepo migrated from a real estate platform into a multi-shop gaming equipment marketplace and community platform.
 
+## Deployment file restriction
+
+**NEVER modify, delete, rename, regenerate, or restructure `deploy.sh` or `docker-compose.yml` without my explicit permission.**
+
+This restriction applies to all future tasks, including bug fixes, dependency updates, security improvements, deployment preparation, and refactoring.
+
+If an application change requires modifying either deployment file, stop and ask for my permission first.
+
 ## Read First
 
 Before changing code, read the current AI handoff docs:
