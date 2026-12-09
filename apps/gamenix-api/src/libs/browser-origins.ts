@@ -13,5 +13,15 @@ export function browserOrigins(): string[] {
       throw new Error('BROWSER_ORIGINS must contain exact storefront origins.');
     }
   }
+
+  const dockerOrigin = process.env.LOCAL_DOCKER_ORIGIN?.trim();
+  if (dockerOrigin) {
+    const url = new URL(dockerOrigin);
+    if (url.origin !== dockerOrigin || url.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(url.hostname)) {
+      throw new Error('LOCAL_DOCKER_ORIGIN must be an exact loopback HTTP origin.');
+    }
+    if (!origins.includes(dockerOrigin)) origins.push(dockerOrigin);
+  }
+
   return origins;
 }

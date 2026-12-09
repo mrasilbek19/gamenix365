@@ -78,15 +78,27 @@ export class MemberService implements OnModuleInit {
     }
 
     public authenticationOptions(): AuthenticationOptions {
-        const termsUrl = this.policyUrl(process.env.AUTH_TERMS_URL);
-        const privacyUrl = this.policyUrl(process.env.AUTH_PRIVACY_URL);
-        const policiesReady = termsUrl && privacyUrl && process.env.AUTH_POLICY_VERSION?.trim();
+        const { enabled, termsUrl, privacyUrl } = this.registrationPolicy();
         return {
             googleEnabled: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
             passwordRecoveryEnabled: this.mailService.canSendMail(),
-            termsUrl: policiesReady ? termsUrl : undefined,
-            privacyUrl: policiesReady ? privacyUrl : undefined,
+            registrationEnabled: enabled,
+            termsUrl,
+            privacyUrl,
         };
+    }
+
+    private registrationPolicy() {
+        const terms = process.env.AUTH_TERMS_URL?.trim();
+        const privacy = process.env.AUTH_PRIVACY_URL?.trim();
+        const version = process.env.AUTH_POLICY_VERSION?.trim();
+        const termsUrl = this.policyUrl(terms);
+        const privacyUrl = this.policyUrl(privacy);
+        if (termsUrl && privacyUrl && version) return { enabled: true, termsUrl, privacyUrl, version };
+
+        // Incomplete policy configuration must not silently turn off consent.
+        const enabled = !terms && !privacy && !version && process.env.AUTH_ALLOW_REGISTRATION_WITHOUT_POLICIES === 'true';
+        return { enabled };
     }
 
     private policyUrl(value?: string): string | undefined {
@@ -98,11 +110,11 @@ export class MemberService implements OnModuleInit {
     }
 
     private requirePolicyAcceptance(accepted?: boolean) {
-        if (!this.authenticationOptions().termsUrl) {
-            throw new ServiceUnavailableException(Message.AUTH_REGISTRATION_UNAVAILABLE);
-        }
+        const { enabled, version } = this.registrationPolicy();
+        if (!enabled) throw new ServiceUnavailableException(Message.AUTH_REGISTRATION_UNAVAILABLE);
+        if (!version) return {};
         if (accepted !== true) throw new BadRequestException(Message.AUTH_POLICIES_REQUIRED);
-        return { policiesAcceptedAt: new Date(), acceptedPolicyVersion: process.env.AUTH_POLICY_VERSION.trim() };
+        return { policiesAcceptedAt: new Date(), acceptedPolicyVersion: version };
     }
 
     public async signup(input: MemberInput): Promise<Member> {

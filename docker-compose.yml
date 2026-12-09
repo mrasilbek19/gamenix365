@@ -6,14 +6,15 @@ services:
     environment:
       HOST_API: 0.0.0.0
       PORT_API: '3007'
-      UPLOADS_DIR: /var/lib/gamenix/uploads
+      UPLOADS_DIR: /usr/src/gamenix/uploads
+      LOCAL_DOCKER_ORIGIN: ${LOCAL_DOCKER_ORIGIN:-}
     ports:
       - '4001:3007'
     volumes:
       - ./:/usr/src/gamenix:ro
       - /usr/src/gamenix/node_modules
       - /usr/src/gamenix/dist
-      - uploads:/var/lib/gamenix/uploads
+      - uploads:/usr/src/gamenix/uploads
     working_dir: /usr/src/gamenix
 
     networks:

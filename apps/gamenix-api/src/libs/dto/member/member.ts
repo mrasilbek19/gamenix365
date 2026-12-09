@@ -12,6 +12,9 @@ export class AuthenticationOptions {
     @Field(() => Boolean)
     passwordRecoveryEnabled: boolean;
 
+    @Field(() => Boolean)
+    registrationEnabled: boolean;
+
     @Field(() => String, { nullable: true })
     termsUrl?: string;
 

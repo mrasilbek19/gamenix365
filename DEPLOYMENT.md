@@ -1,6 +1,6 @@
 # Deploy Gamenix365 to a Hostinger VPS
 
-Use an Ubuntu 24.04 VPS, an SSH account with sudo, and two DNS names. Start with at least 2 vCPUs, 4 GB RAM, and enough disk for both builds, retained releases, and upload backups. Use a supported Node.js 22 LTS patch, npm 10.8.2 for the backend, and Yarn Classic 1.22.22 for the storefront. Review the [deployment verification report](docs/DEPLOYMENT_REPORT.md) and resolve its release blockers before enabling public traffic.
+Use an Ubuntu 24.04 VPS, an SSH account with sudo, and two DNS names. Start with at least 2 vCPUs, 4 GB RAM, and enough disk for both builds, retained releases, and upload backups. Use Node.js 20.10.0, npm 10.8.2 for the backend, and Yarn Classic 1.22.22 for the storefront. Review the [deployment verification report](docs/DEPLOYMENT_REPORT.md) and resolve its release blockers before enabling public traffic.
 
 ## Set up the VPS
 
@@ -16,8 +16,8 @@ If SSH uses a custom port, allow that port before enabling the firewall. In Host
 
     git clone --depth 1 --branch v0.40.3 https://github.com/nvm-sh/nvm.git "$HOME/.nvm"
     . "$HOME/.nvm/nvm.sh"
-    nvm install 22
-    nvm alias default 22
+    nvm install 20.10.0
+    nvm alias default 20.10.0
     npm install -g npm@10.8.2 yarn@1.22.22 pm2
     node --version
     sudo install -d -m 0755 -o "$USER" /opt/gamenix/releases
@@ -42,6 +42,7 @@ Set up a protected configuration file for each app once, then link it into each 
 | --- | --- |
 | API | MONGO_PROD names the existing production database on a transaction-capable cluster. SECRET_TOKEN is a unique random value from openssl rand -hex 32. BROWSER_ORIGINS is the exact HTTPS storefront origin. UPLOADS_DIR is /var/lib/gamenix/uploads. Set COMMUNITY_ENABLED=false. |
 | Storefront | REACT_APP_API_URL=https://api.gamenix.example, REACT_APP_API_GRAPHQL_URL=https://api.gamenix.example/graphql, and REACT_APP_API_WS=wss://api.gamenix.example. Set NEXT_PUBLIC_COMMUNITY_ENABLED=false before building. |
+| Registration | Set `AUTH_TERMS_URL`, `AUTH_PRIVACY_URL`, and `AUTH_POLICY_VERSION` together to require consent. To enable registration before those documents are published, explicitly set `AUTH_ALLOW_REGISTRATION_WITHOUT_POLICIES=true` and leave all three policy settings empty. Complete policy settings always require consent. |
 | Optional | Set matching GOOGLE_CLIENT_ID and NEXT_PUBLIC_GOOGLE_CLIENT_ID for Google sign-in. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and MAIL_FROM for mail. Set GEMINI_API_KEY, optionally GEMINI_MODEL, and leave CHATBOT_MAX_TOKENS at 200. |
 | Payments | Leave all PortOne values blank in production. Keep PORTONE_STORE_ID, PORTONE_CHANNEL_KEY, PORTONE_V2_API_SECRET, PORTONE_TEST_PROOF_PAYMENT_ID, PORTONE_WEBHOOK_SECRET, and the matching public IDs in the isolated staging environment for TEST checkout. |
 
