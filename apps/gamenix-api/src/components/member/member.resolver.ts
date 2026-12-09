@@ -138,7 +138,9 @@ export class MemberResolver {
 
     private checkAuthOrigin({ req, res }: AuthContext): void {
         const origin = req.headers.origin;
-        if (origin && !browserOrigins().includes(origin)) throw new ForbiddenException(Message.AUTH_ORIGIN_NOT_ALLOWED);
+        if (origin && !browserOrigins({ includePublicHttp: false }).includes(origin)) {
+            throw new ForbiddenException(Message.AUTH_ORIGIN_NOT_ALLOWED);
+        }
         res.setHeader('Cache-Control', 'no-store');
     }
 

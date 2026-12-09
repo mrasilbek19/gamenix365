@@ -42,7 +42,7 @@ export class SocketGateway implements OnGatewayInit {
   }
 
   public handleConnection(client: WebSocket, request: IncomingMessage) {
-    if (!browserOrigins().includes(request.headers.origin ?? '')) {
+    if (!browserOrigins({ includePublicHttp: false }).includes(request.headers.origin ?? '')) {
       client.close(1008);
       return;
     }
