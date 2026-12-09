@@ -11,7 +11,7 @@ services:
     ports:
       - '4001:3007'
     volumes:
-      - ./:/usr/src/gamenix:ro
+      - ./:/usr/src/gamenix
       - /usr/src/gamenix/node_modules
       - /usr/src/gamenix/dist
       - uploads:/usr/src/gamenix/uploads
@@ -32,7 +32,7 @@ services:
     ports:
       - '4002:3008'
     volumes:
-      - ./:/usr/src/gamenix:ro
+      - ./:/usr/src/gamenix
       - /usr/src/gamenix/node_modules
       - /usr/src/gamenix/dist
     working_dir: /usr/src/gamenix
