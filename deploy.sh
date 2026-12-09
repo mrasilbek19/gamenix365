@@ -1,8 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
 
-#PRODUCTION
-git reset --hard
-git checkout master
-git pull origin master
-
-docker compose up -d
+docker compose config --quiet
+docker compose up -d --no-deps --force-recreate "$@"

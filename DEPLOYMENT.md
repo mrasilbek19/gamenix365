@@ -2,6 +2,33 @@
 
 Use an Ubuntu 24.04 VPS, an SSH account with sudo, and two DNS names. Start with at least 2 vCPUs, 4 GB RAM, and enough disk for both builds, retained releases, and upload backups. Use Node.js 20.10.0, npm 10.8.2 for the backend, and Yarn Classic 1.22.22 for the storefront. Review the [deployment verification report](docs/DEPLOYMENT_REPORT.md) and resolve its release blockers before enabling public traffic.
 
+## Docker authentication on Ubuntu 24.04
+
+Use the public HTTPS storefront and API names under the same site, such as `https://gamenix.example` and `https://api.gamenix.example`. The Docker Nginx template points to the published storefront port 4000 and API port 4001. Redirect HTTP to HTTPS and point each public hostname to its own upstream. Forward the browser's Origin and the API's Set-Cookie header. Keep published container ports behind the VPS firewall.
+
+In the backend's protected `.env`, set `BROWSER_ORIGINS` to the exact public storefront origin or comma-separated list of exact origins. Leave `LOCAL_DOCKER_ORIGIN` unset on the VPS. Keep the existing `MONGO_PROD` URI and persistent upload volume. Verify `SECRET_TOKEN` and `REFRESH_SECRET_TOKEN` are distinct and at least 32 characters, with access and refresh lifetimes of 900 and 86400 seconds. Keep valid deployed secrets to preserve sessions. Enable registration with the policy settings in the table below.
+
+Set the following browser-visible values in the storefront checkout's `.env.production.local` before building. Use the actual public API hostname.
+
+```dotenv
+REACT_APP_API_URL=https://api.gamenix.example
+REACT_APP_API_GRAPHQL_URL=https://api.gamenix.example/graphql
+REACT_APP_API_WS=wss://api.gamenix.example
+```
+
+After checking out the reviewed revisions, recreate only the two affected containers. The scripts run the builds on Node.js 20.10.0 and keep the existing volumes.
+
+```bash
+cd /path/to/gamenix365
+bash deploy.sh gamenix-api
+cd /path/to/gamenix365-next
+bash deploy.sh
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+Check the public API response with the storefront origin and confirm that the API returns the same `Access-Control-Allow-Origin` with credentials enabled. Query `authenticationOptions { registrationEnabled }`. In the browser, confirm requests target the public `https://.../graphql` endpoint and successful login sets the API-host cookie with HttpOnly, Secure, SameSite=Lax and Path=/graphql. Reload to verify session refresh. If allowed-origin login still fails, use API logs for the request and confirm the selected MongoDB database and the expected username records privately. Check bcrypt verification using a known test account and omit passwords, tokens and MongoDB URIs from diagnostics.
+
 ## Set up the VPS
 
 Run these commands as a non-root deployment user. Replace **gamenix.example** and **api.gamenix.example** throughout.
@@ -76,7 +103,7 @@ Run the sudo command printed by pm2 startup, then run pm2 save as the deployment
 
 ## DNS, Nginx, and HTTPS
 
-Create A records for both names pointing to the VPS, and add AAAA records only if IPv6 is configured. Edit both server_name values in the template before enabling it.
+Create A records for both names pointing to the VPS, and add AAAA records only if IPv6 is configured. Edit both server_name values before enabling the template. For the PM2 layout below, change the Docker upstream ports to 3000 and 3007.
 
     sudo install -m 0644 /opt/gamenix/current/gamenix365/deploy/nginx.conf /etc/nginx/sites-available/gamenix365
     sudoedit /etc/nginx/sites-available/gamenix365

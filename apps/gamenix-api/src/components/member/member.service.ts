@@ -123,14 +123,13 @@ export class MemberService implements OnModuleInit {
         input = member;
         input.memberNick = input.memberNick.trim();
         input.memberPhone = input.memberPhone.trim();
-        if (
-            input.memberNick.length < 3 ||
-            !/^\+?\d[\d ()-]{5,23}$/.test(input.memberPhone) ||
-            !input.memberPassword.trim()
-        )
-            throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
+        if (input.memberNick.length < 3 || !input.memberPassword.trim()) {
+            throw new BadRequestException(Message.AUTH_INVALID_SIGNUP);
+        }
+        if (!/^\+?\d[\d ()-]{5,23}$/.test(input.memberPhone) || input.memberPhone.replace(/\D/g, '').length < 6) {
+            throw new BadRequestException(Message.AUTH_INVALID_PHONE);
+        }
         input.memberPhone = input.memberPhone.replace(/[ ()-]/g, '');
-        if (input.memberPhone.replace('+', '').length < 6) throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
         this.prepareMemberEmail(input);
         // Password signup cannot claim a verified Google identity.
         input.memberAuthType = MemberAuthType.PHONE;

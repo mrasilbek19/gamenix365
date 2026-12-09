@@ -1,4 +1,4 @@
-import { Module, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Module, ServiceUnavailableException } from '@nestjs/common';
 import { unwrapResolverError } from '@apollo/server/errors';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -25,25 +25,26 @@ import { Message } from './libs/enums/common.enum';
       formatError: (error: T, originalError: unknown) => {
         const code = error?.extensions?.code;
         const production = process.env.NODE_ENV === 'production';
-        const serviceUnavailable = unwrapResolverError(originalError) instanceof ServiceUnavailableException;
+        const cause = unwrapResolverError(originalError);
         const message =
           error?.extensions?.exception?.response?.message || error?.extensions?.response?.message || error?.message;
+        const safeMessage = typeof message === 'string' && Object.values(Message).some((value) => value === message);
         const graphQLFormattedError = {
           code,
           message:
-            production && code === 'BAD_USER_INPUT'
+            production && !safeMessage && (code === 'BAD_USER_INPUT' || cause instanceof BadRequestException)
               ? 'Invalid input. Check the submitted fields.'
               : production &&
                   code === 'INTERNAL_SERVER_ERROR' &&
-                  !serviceUnavailable &&
-                  !Object.values(Message).includes(message)
+                  !(cause instanceof ServiceUnavailableException) &&
+                  !safeMessage
                 ? 'Internal server error.'
                 : message,
           extensions: { code },
         };
 
         // Variable-coercion errors can include callback tokens before interceptors run.
-        if (code === 'INTERNAL_SERVER_ERROR' && !serviceUnavailable) console.error('GraphQL request failed:', code);
+        if (code === 'INTERNAL_SERVER_ERROR' && !(cause instanceof ServiceUnavailableException)) console.error('GraphQL request failed:', code);
         return graphQLFormattedError;
       },
     }),
